@@ -1,0 +1,15 @@
+name
+hp
+ac
+proficiency_bonus
+movement_speed
+strength
+dexterity
+constitution
+intelligence
+wisdom
+charisma
+immunity, immunity, immunity
+resistance, resistance, resistance
+weapon, weapon, weapon
+spell, spell, spell
