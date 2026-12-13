@@ -7,7 +7,6 @@ Note the winner and data.
 Repeat.
 
 Timeline:
-Make structs usable
 Make attack logic and rolls
 Add spells
 Add movement
