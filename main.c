@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <time.h>
 
 // Main struct
 struct CharacterSheet {
@@ -207,34 +208,37 @@ void print_character_sheet(const struct CharacterSheet *sheet) {
 }
 
 // Roll functions
-int d4(void) {
-    int min = 1;
-    int max = 4;
-    return min + (rand() % (max - min + 1));
+int roll(int dice) {
+    return 1 + (rand() % dice);
 }
 
-int d6(void) {
-    int min = 1;
-    int max = 6;
-    return min + (rand() % (max - min + 1));
+int choose_action(struct CharacterSheet *sheet) {
+    // For now, always random. Later, connect this to a learning model
+    // 1 = attack, 2 = bonus action, 3 = move
+    int actions[] = {123, 132, 213, 231, 312, 321};
+    int action_order = roll(6) - 1;
+
+    // temporary print statement for testing
+    printf("%s chose %d\n", sheet->name, actions[action_order]);
+
+    return actions[action_order];
 }
 
-int d8(void) {
-    int min = 1;
-    int max = 8;
-    return min + (rand() % (max - min + 1));
-}
+void act(int actionorder) {
+    int digit = 100;
+    for (int i = 0; i < 3; i++) {
+        int current_action = actionorder % digit;
 
-int d12(void) {
-    int min = 1;
-    int max = 12;
-    return min + (rand() % (max - min + 1));
-}
-
-int d20(void) {
-    int min = 1;
-    int max = 20;
-    return min + (rand() % (max - min + 1));
+        if (current_action == 1) {
+            // attack
+            
+        } else if (current_action == 2) {
+            // bonus action
+        } else if (current_action == 3) {
+            // move
+        }
+        digit = digit / 10;
+    }
 }
 
 int main(void) {
@@ -249,14 +253,53 @@ int main(void) {
         return 1;
     }
 
+    // Print character sheets
     print_character_sheet(&player1);
     printf("\n");
     print_character_sheet(&player2);
     printf("\n");
 
+    // Do turns
     while (true) {
         // Seed battles
         srand(time(NULL));
+
+        // Roll initiative (for now, force different numbers. change later)
+        int player1_initiative = 0;
+        int player2_initiative = 0;
+        while (player1_initiative == player2_initiative) {
+            player1_initiative = roll(20) + player1.dexterity;
+            player2_initiative = roll(20) + player2.dexterity;
+        }
+        printf("%s rolled a %d for initiative\n", player1.name, player1_initiative);
+        printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
+
+        // Reset action order
+        int player1_actionorder = 0;
+        int player2_actionorder = 0;
+        
+
+        // Alternate turns
+        bool both_alive = true;
+        while (both_alive) {
+            if (player1_initiative > player2_initiative) {
+                // Player 1 acts, then player 2
+                player1_actionorder = choose_action(&player1);
+                act(player1_actionorder);
+
+                player2_actionorder = choose_action(&player2);
+                act(player2_actionorder);
+
+
+            } else if (player1_initiative < player2_initiative) {
+                // Player 2 acts, then player 1
+                player2_actionorder = choose_action(&player2);
+                act(player2_actionorder);
+
+                player1_actionorder = choose_action(&player1);
+                act(player1_actionorder);
+            }
+        }
     }
 
     return 0;
