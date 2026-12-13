@@ -5,6 +5,8 @@
 #include <math.h>
 #include <time.h>
 
+#define MAX_WEAPONS 32
+
 // Main struct
 struct CharacterSheet {
     char name[50];
@@ -12,6 +14,7 @@ struct CharacterSheet {
     int ac;
     int proficiency_bonus;
     int movement_speed;
+    int attacks_per_turn;
 
     int strength;
     int dexterity;
@@ -25,6 +28,16 @@ struct CharacterSheet {
     char weapons[256];
     char spells[256];
 };
+
+struct Weapon {
+    char name[50];
+    int damage_die_num;
+    int damage_die_type;
+    char damage_type[50];
+};
+
+struct Weapon weapon_table[MAX_WEAPONS];
+int weapon_count = 0;
 
 // Helpers
 int read_line(FILE *file, char *buffer, size_t size) {
@@ -41,6 +54,81 @@ int read_line(FILE *file, char *buffer, size_t size) {
     }
 
     return 1;
+}
+
+int read_weapon(FILE *file, struct Weapon *weapon) {
+    char line[1024];
+
+    // Skip blank lines
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    while (line[0] == '\0') {
+        if (!read_line(file, line, sizeof(line))) {
+            return 0;
+        }
+    }
+
+    strncpy(weapon->name, line, sizeof(weapon->name) - 1);
+    weapon->name[sizeof(weapon->name) - 1] = '\0';
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    weapon->damage_die_num = atoi(line);
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    weapon->damage_die_type = atoi(line);
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    strncpy(weapon->damage_type, line, sizeof(weapon->damage_type) - 1);
+    weapon->damage_type[sizeof(weapon->damage_type) - 1] = '\0';
+
+    return 1;
+}
+
+int load_all_weapons(const char *path) {
+    FILE *file = fopen(path, "r");
+    if (file == NULL) {
+        printf("Error opening %s\n", path);
+        return 0;
+    }
+
+    weapon_count = 0;
+    while (weapon_count < MAX_WEAPONS &&
+           read_weapon(file, &weapon_table[weapon_count])) {
+        weapon_count++;
+    }
+
+    fclose(file);
+    return 1;
+}
+
+int find_weapon(const char *name, struct Weapon *out) {
+    for (int i = 0; i < weapon_count; i++) {
+        if (strcmp(weapon_table[i].name, name) == 0) {
+            *out = weapon_table[i];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void first_weapon(const char *list, char *out, size_t out_size) {
+    while (*list == ' ' || *list == '\t') list++;
+
+    size_t i = 0;
+    while (i < out_size - 1 && list[i] != '\0' && list[i] != ',') {
+        out[i] = list[i];
+        i++;
+    }
+    while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) i--;
+
+    out[i] = '\0';
 }
 
 int read_character(FILE *file, struct CharacterSheet *sheet) {
@@ -83,6 +171,12 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
     sheet->movement_speed = atoi(line);
+
+    // attacks per turn
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    sheet->attacks_per_turn = atoi(line);
 
 
 
@@ -207,9 +301,74 @@ void print_character_sheet(const struct CharacterSheet *sheet) {
     printf("spells: %s\n", sheet->spells);
 }
 
-// Roll functions
+// Roll function
 int roll(int dice) {
     return 1 + (rand() % dice);
+}
+
+int ability_modifier(int score) {
+    int diff = score - 10;
+    if (diff >= 0) return diff / 2;
+    return (diff - 1) / 2;
+}
+
+void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    // For now, all melee attacks
+
+    // Get the first weapon in your list
+    char weapon_name[50];
+    first_weapon(attacker->weapons, weapon_name, sizeof(weapon_name));
+
+    if (weapon_name[0] == '\0' || strcmp(weapon_name, "none") == 0) {
+        printf("%s has no weapons\n", attacker->name);
+        return;
+    }
+
+    // Look up that weapon in the table
+    struct Weapon w;
+    if (!find_weapon(weapon_name, &w)) {
+        printf("%s tried to attack with '%s' but it wasn't found\n", attacker->name, weapon_name);
+        return;
+    }
+
+    // Roll to hit, for now with strength mod
+    int d20 = roll(20);
+    int attack_roll = d20 + ability_modifier(attacker->strength) + attacker->proficiency_bonus;
+
+    // See if it missed
+    if (attack_roll < defender->ac) {
+        printf("%s attacks %s with %s: %d vs AC %d - MISS\n", attacker->name, defender->name, w.name, attack_roll, defender->ac);
+        return;
+    }
+
+    // Roll damage
+    int damage = ability_modifier(attacker->strength);
+    for (int i = 0; i < w.damage_die_num; i++) {
+        damage += roll(w.damage_die_type);
+    }
+
+    // Nat 20, double die (until changed to house rule)
+    if (d20 == 20) {
+        for (int i = 0; i < w.damage_die_num; i++) {
+            damage += roll(w.damage_die_type);
+        }
+    }
+
+    // Take damage
+    defender->hp -= damage;
+
+    printf("%s hits %s with %s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n",
+           attacker->name, defender->name, w.name, damage, w.damage_type, attack_roll, defender->ac, defender->name, defender->hp);
+}
+
+void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    printf("%s did a bonus action\n", attacker->name);
+    printf("%s defended\n", defender->name);
+}
+
+void move(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    printf("%s moved somewhere\n", attacker->name);
+    printf("%s defended\n", defender->name);
 }
 
 int choose_action(struct CharacterSheet *sheet) {
@@ -220,28 +379,39 @@ int choose_action(struct CharacterSheet *sheet) {
 
     // temporary print statement for testing
     printf("%s chose %d\n", sheet->name, actions[action_order]);
+    printf("\n");
 
     return actions[action_order];
 }
 
-void act(int actionorder) {
+void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
     int digit = 100;
     for (int i = 0; i < 3; i++) {
-        int current_action = actionorder % digit;
+        int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
             // attack
-            
+            for (int i = 0; i < attacker->attacks_per_turn; i++) {
+                attack(attacker, defender);
+            }
         } else if (current_action == 2) {
             // bonus action
+            bonus_action(attacker, defender);
         } else if (current_action == 3) {
             // move
+            move(attacker, defender);
         }
-        digit = digit / 10;
+        digit /= 10;
     }
 }
 
 int main(void) {
+    // Seed battles
+    srand(time(NULL));
+
+    // Settings
+    int game_amount = 2;
+
     // Populate the structs
     struct CharacterSheet player1;
     struct CharacterSheet player2;
@@ -252,6 +422,9 @@ int main(void) {
     if (!make_character("goblin", &player2)) {
         return 1;
     }
+    if (!load_all_weapons("weapons.txt")) {
+        return 1;
+    }
 
     // Print character sheets
     print_character_sheet(&player1);
@@ -259,20 +432,22 @@ int main(void) {
     print_character_sheet(&player2);
     printf("\n");
 
-    // Do turns
-    while (true) {
-        // Seed battles
-        srand(time(NULL));
+    // Player wins
+    int player1_wins = 0;
+    int player2_wins = 0;
 
+    // Do games
+    while (game_amount != 0) {
         // Roll initiative (for now, force different numbers. change later)
         int player1_initiative = 0;
         int player2_initiative = 0;
         while (player1_initiative == player2_initiative) {
-            player1_initiative = roll(20) + player1.dexterity;
-            player2_initiative = roll(20) + player2.dexterity;
+            player1_initiative = roll(20) + ability_modifier(player1.dexterity);
+            player2_initiative = roll(20) + ability_modifier(player2.dexterity);
         }
         printf("%s rolled a %d for initiative\n", player1.name, player1_initiative);
         printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
+        printf("\n");
 
         // Reset action order
         int player1_actionorder = 0;
@@ -281,25 +456,63 @@ int main(void) {
 
         // Alternate turns
         bool both_alive = true;
+        int winner = 0;
+
         while (both_alive) {
             if (player1_initiative > player2_initiative) {
                 // Player 1 acts, then player 2
                 player1_actionorder = choose_action(&player1);
-                act(player1_actionorder);
+                act(player1_actionorder, &player1, &player2);
+
+                // Check if anyone has died
+                if (player2.hp < 1) {
+                    both_alive = false;
+                    winner = 1;
+                    break;
+                }
 
                 player2_actionorder = choose_action(&player2);
-                act(player2_actionorder);
+                act(player2_actionorder, &player2, &player1);
+
+                // Check if anyone has died
+                if (player1.hp < 1) {
+                    both_alive = false;
+                    winner = 2;
+                    break;
+                }
 
 
             } else if (player1_initiative < player2_initiative) {
                 // Player 2 acts, then player 1
                 player2_actionorder = choose_action(&player2);
-                act(player2_actionorder);
+                act(player2_actionorder, &player2, &player1);
+
+                // Check if anyone has died
+                if (player1.hp < 1) {
+                    both_alive = false;
+                    winner = 2;
+                    break;
+                }
 
                 player1_actionorder = choose_action(&player1);
-                act(player1_actionorder);
+                act(player1_actionorder, &player1, &player2);
+
+                // Check if anyone has died
+                if (player2.hp < 1) {
+                    both_alive = false;
+                    winner = 1;
+                    break;
+                }
             }
+            
         }
+        if (winner == 1) {
+                player1_wins++;
+        } else if (winner == 2) {
+            player2_wins++;
+        }
+
+        game_amount--;
     }
 
     return 0;
