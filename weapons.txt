@@ -1,69 +1,111 @@
 name
 damage_die_num
 damage_die_type
+versatile_die_num
+versatile_die_type
 damage_type
+properties
 
 club
 1
 4
+0
+0
 bludgeoning
+none
 
 dagger
 1
 4
+0
+0
 piercing
+finesse
 
 handaxe
 1
 6
+0
+0
 slashing
+none
 
 mace
 1
 6
+0
+0
 bludgeoning
+none
 
 quarterstaff
 1
 6
+1
+8
 bludgeoning
+versatile
 
 spear
 1
 6
+1
+8
 piercing
+versatile
 
 battleaxe
 1
 8
+1
+10
 slashing
+versatile
 
 greataxe
 1
 12
+0
+0
 slashing
+two-handed
 
 longsword
 1
 8
+1
+10
 slashing
+versatile
 
 rapier
 1
 8
+0
+0
 piercing
+finesse
 
 scimitar
 1
 6
+0
+0
 slashing
+finesse
 
 shortsword
 1
 6
+0
+0
 slashing
+finesse
 
 shield
 1
 4
+0
+0
 bludgeoning
+none

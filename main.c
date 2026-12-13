@@ -33,11 +33,20 @@ struct Weapon {
     char name[50];
     int damage_die_num;
     int damage_die_type;
+    int versatile_die_num;
+    int versatile_die_type;
     char damage_type[50];
+    char properties[50];
 };
+
+struct Status {
+    int position[][];
+}
 
 struct Weapon weapon_table[MAX_WEAPONS];
 int weapon_count = 0;
+bool verbose_mode = false;
+int game_amount = 100000;
 
 // Helpers
 int read_line(FILE *file, char *buffer, size_t size) {
@@ -85,8 +94,24 @@ int read_weapon(FILE *file, struct Weapon *weapon) {
     if (!read_line(file, line, sizeof(line))) {
         return 0;
     }
+    weapon->versatile_die_num = atoi(line);
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    weapon->versatile_die_type = atoi(line);
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
     strncpy(weapon->damage_type, line, sizeof(weapon->damage_type) - 1);
     weapon->damage_type[sizeof(weapon->damage_type) - 1] = '\0';
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    strncpy(weapon->properties, line, sizeof(weapon->properties) - 1);
+    weapon->properties[sizeof(weapon->properties) - 1] = '\0';
 
     return 1;
 }
@@ -129,6 +154,98 @@ void first_weapon(const char *list, char *out, size_t out_size) {
     while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) i--;
 
     out[i] = '\0';
+}
+
+void second_weapon(const char *list, char *out, size_t out_size) {
+    // Skip the first item
+    while (*list && *list != ',') {
+        list++;
+    }
+    if (*list == ',') {
+        list++;
+    }
+
+    while (*list == ' ' || *list == '\t') {
+        list++;
+    }
+
+    size_t i = 0;
+    while (i < out_size - 1 && list[i] != '\0' && list[i] != ',') {
+        out[i] = list[i];
+        i++;
+    }
+    while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) {
+        i--;
+    }
+
+    out[i] = '\0';
+}
+
+bool weapon_has_property(const struct Weapon *w, const char *property) {
+    size_t property_len = strlen(property);
+    const char *p = w->properties;
+
+    while (*p) {
+        // Skip separators
+        while (*p == ' ' || *p == ',' || *p == '\t') p++;
+        if (*p == '\0') {
+            break;
+        }
+
+        // Find end of this token
+        const char *start = p;
+        while (*p && *p != ',' && *p != ' ') {
+            p++;
+        }
+        size_t token_len = p - start;
+
+        if (token_len == property_len && strncmp(start, property, token_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool list_contains(const char *list, const char *item) {
+    if (list[0] == '\0' || strcmp(list, "none") == 0) {
+        return false;
+    }
+
+    size_t item_len = strlen(item);
+    const char *p = list;
+
+    while (*p) {
+        while (*p == ' ' || *p == ',' || *p == '\t') p++;
+        if (*p == '\0') {
+            break;
+        }
+
+        const char *start = p;
+        while (*p && *p != ',' && *p != ' ') {
+            p++;
+        }
+        size_t token_len = p - start;
+
+        if (token_len == item_len && strncmp(start, item, token_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int ability_modifier(int score) {
+    int diff = score - 10;
+    if (diff >= 0) return diff / 2;
+    return (diff - 1) / 2;
+}
+
+int attack_ability_modifier(const struct CharacterSheet *attacker, const struct Weapon *w) {
+    if (weapon_has_property(w, "finesse")) {
+        int str_mod = ability_modifier(attacker->strength);
+        int dex_mod = ability_modifier(attacker->dexterity);
+        return (dex_mod > str_mod) ? dex_mod : str_mod;
+    }
+    return ability_modifier(attacker->strength);
 }
 
 int read_character(FILE *file, struct CharacterSheet *sheet) {
@@ -287,6 +404,7 @@ void print_character_sheet(const struct CharacterSheet *sheet) {
     printf("ac: %d\n", sheet->ac);
     printf("proficiency: %d\n", sheet->proficiency_bonus);
     printf("movement speed: %d\n", sheet->movement_speed);
+    printf("attacks per turn: %d\n", sheet->attacks_per_turn);
 
     printf("strength: %d\n", sheet->strength);
     printf("dexterity: %d\n", sheet->dexterity);
@@ -306,69 +424,150 @@ int roll(int dice) {
     return 1 + (rand() % dice);
 }
 
-int ability_modifier(int score) {
-    int diff = score - 10;
-    if (diff >= 0) return diff / 2;
-    return (diff - 1) / 2;
-}
-
-void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    // For now, all melee attacks
-
-    // Get the first weapon in your list
-    char weapon_name[50];
-    first_weapon(attacker->weapons, weapon_name, sizeof(weapon_name));
-
-    if (weapon_name[0] == '\0' || strcmp(weapon_name, "none") == 0) {
-        printf("%s has no weapons\n", attacker->name);
-        return;
-    }
-
-    // Look up that weapon in the table
-    struct Weapon w;
-    if (!find_weapon(weapon_name, &w)) {
-        printf("%s tried to attack with '%s' but it wasn't found\n", attacker->name, weapon_name);
-        return;
-    }
-
-    // Roll to hit, for now with strength mod
-    int d20 = roll(20);
-    int attack_roll = d20 + ability_modifier(attacker->strength) + attacker->proficiency_bonus;
-
-    // See if it missed
-    if (attack_roll < defender->ac) {
-        printf("%s attacks %s with %s: %d vs AC %d - MISS\n", attacker->name, defender->name, w.name, attack_roll, defender->ac);
-        return;
-    }
-
+int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand) {
     // Roll damage
-    int damage = ability_modifier(attacker->strength);
-    for (int i = 0; i < w.damage_die_num; i++) {
-        damage += roll(w.damage_die_type);
+    int damage = 0;
+    if (!off_hand) {
+        damage = attack_ability_modifier(attacker, w);
+    }
+
+    int die_num = w->damage_die_num;
+    int die_type = w->damage_die_type;
+    if (w->versatile_die_num > 0) {
+        die_num = w->versatile_die_num;
+        die_type = w->versatile_die_type;
+    }
+
+    for (int i = 0; i < die_num; i++) {
+        damage += roll(die_type);
     }
 
     // Nat 20, double die (until changed to house rule)
     if (d20 == 20) {
-        for (int i = 0; i < w.damage_die_num; i++) {
-            damage += roll(w.damage_die_type);
+        for (int i = 0; i < die_num; i++) {
+            damage += roll(die_type);
         }
+    }
+
+    if (damage < 0) {
+        damage = 0;
+    }
+
+    // Resistance and immunity
+    if (list_contains(defender->immunities, w->damage_type)) {
+        damage = 0;
+    } else if (list_contains(defender->resistances, w->damage_type)) {
+        damage = damage / 2;
     }
 
     // Take damage
     defender->hp -= damage;
 
-    printf("%s hits %s with %s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n",
-           attacker->name, defender->name, w.name, damage, w.damage_type, attack_roll, defender->ac, defender->name, defender->hp);
+    return damage;
+}
+
+void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand) {
+    if (defender->hp < 1) {
+        return;
+    }
+
+    int attack_ability_mod = attack_ability_modifier(attacker, w);
+    int d20 = roll(20);
+    int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus;
+
+    if (attack_roll < defender->ac) {
+        if (verbose_mode) {
+            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand ? " (off-hand)" : "", attack_roll, defender->ac);
+        }
+        return;
+    }
+
+    int damage = deal_damage(attacker, defender, w, d20, off_hand);
+
+    if (verbose_mode) {
+        printf("%s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand ? " (off-hand)" : "",
+               damage, w->damage_type, attack_roll, defender->ac, defender->name, defender->hp);
+    }
+}
+
+void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    char weapon_name[50];
+    first_weapon(attacker->weapons, weapon_name, sizeof(weapon_name));
+
+    if (weapon_name[0] == '\0' || strcmp(weapon_name, "none") == 0) {
+        if (verbose_mode) {
+            printf("%s has no weapons\n", attacker->name);
+        }
+        return;
+    }
+
+    struct Weapon w;
+    if (!find_weapon(weapon_name, &w)) {
+        if (verbose_mode) {
+            printf("%s tried to attack with '%s' but it wasn't found\n", attacker->name, weapon_name);
+        }
+        return;
+    }
+
+    attack_with_weapon(attacker, defender, &w, false);
 }
 
 void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    printf("%s did a bonus action\n", attacker->name);
-    printf("%s defended\n", defender->name);
+    // Find main weapon
+    char main_name[50];
+    first_weapon(attacker->weapons, main_name, sizeof(main_name));
+
+    if (main_name[0] == '\0' || strcmp(main_name, "none") == 0) {
+        if (verbose_mode) {
+            printf("%s has no main weapon, can't two-weapon fight\n", attacker->name);
+        }
+        return;
+    }
+
+    struct Weapon main_w;
+    if (!find_weapon(main_name, &main_w)) {
+        return;
+    }
+
+    // Check that a hand is free
+    if (weapon_has_property(&main_w, "two-handed") || main_w.versatile_die_num > 0) {
+        if (verbose_mode) {
+            printf("%s can't use a bonus action to attack (%s needs both hands)\n", attacker->name, main_w.name);
+        }
+        return;
+    }
+
+    // Get the second weapon
+    char off_name[50];
+    second_weapon(attacker->weapons, off_name, sizeof(off_name));
+
+    if (off_name[0] == '\0' || strcmp(off_name, "none") == 0) {
+        if (verbose_mode) {
+            printf("%s has no off-hand weapon\n", attacker->name);
+        }
+        return;
+    }
+
+    struct Weapon off_w;
+    if (!find_weapon(off_name, &off_w)) {
+        if (verbose_mode) {
+            printf("%s tried to use '%s' off-hand but it wasn't found\n", attacker->name, off_name);
+        }
+        return;
+    }
+
+    // Attack
+    if (verbose_mode) {
+        printf("%s uses a bonus action to attack with %s\n", attacker->name, off_w.name);
+    }
+    attack_with_weapon(attacker, defender, &off_w, true);
 }
 
 void move(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    printf("%s moved somewhere\n", attacker->name);
-    printf("%s defended\n", defender->name);
+    if (verbose_mode) {
+        printf("%s moved somewhere\n", attacker->name);
+        printf("%s defended\n", defender->name);
+    }
 }
 
 int choose_action(struct CharacterSheet *sheet) {
@@ -378,20 +577,25 @@ int choose_action(struct CharacterSheet *sheet) {
     int action_order = roll(6) - 1;
 
     // temporary print statement for testing
-    printf("%s chose %d\n", sheet->name, actions[action_order]);
-    printf("\n");
-
+    if (verbose_mode) {
+        printf("%s chose %d\n", sheet->name, actions[action_order]);
+        printf("\n");
+    }
+    
     return actions[action_order];
 }
 
 void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
     int digit = 100;
     for (int i = 0; i < 3; i++) {
+        if (defender->hp < 1) {
+                    break;
+                }
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
             // attack
-            for (int i = 0; i < attacker->attacks_per_turn; i++) {
+            for (int a = 0; a < attacker->attacks_per_turn; a++) {
                 attack(attacker, defender);
             }
         } else if (current_action == 2) {
@@ -409,17 +613,14 @@ int main(void) {
     // Seed battles
     srand(time(NULL));
 
-    // Settings
-    int game_amount = 2;
-
     // Populate the structs
-    struct CharacterSheet player1;
-    struct CharacterSheet player2;
+    struct CharacterSheet player1_template;
+    struct CharacterSheet player2_template;
 
-    if (!make_character("spattle", &player1)) {
+    if (!make_character("orc", &player1_template)) {
         return 1;
     }
-    if (!make_character("goblin", &player2)) {
+    if (!make_character("goblin", &player2_template)) {
         return 1;
     }
     if (!load_all_weapons("weapons.txt")) {
@@ -427,17 +628,25 @@ int main(void) {
     }
 
     // Print character sheets
-    print_character_sheet(&player1);
+    print_character_sheet(&player1_template);
     printf("\n");
-    print_character_sheet(&player2);
-    printf("\n");
+    print_character_sheet(&player2_template);
 
     // Player wins
     int player1_wins = 0;
     int player2_wins = 0;
 
+    int num_games = game_amount;
+    if (verbose_mode) {
+        num_games = 1;
+    }
+
     // Do games
-    while (game_amount != 0) {
+    while (num_games != 0) {
+        // Reset HP
+        struct CharacterSheet player1 = player1_template;
+        struct CharacterSheet player2 = player2_template;
+
         // Roll initiative (for now, force different numbers. change later)
         int player1_initiative = 0;
         int player2_initiative = 0;
@@ -445,10 +654,12 @@ int main(void) {
             player1_initiative = roll(20) + ability_modifier(player1.dexterity);
             player2_initiative = roll(20) + ability_modifier(player2.dexterity);
         }
-        printf("%s rolled a %d for initiative\n", player1.name, player1_initiative);
-        printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
-        printf("\n");
-
+        if (verbose_mode) {
+            printf("%s rolled a %d for initiative\n", player1.name, player1_initiative);
+            printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
+            printf("\n");
+        }
+        
         // Reset action order
         int player1_actionorder = 0;
         int player2_actionorder = 0;
@@ -507,13 +718,25 @@ int main(void) {
             
         }
         if (winner == 1) {
-                player1_wins++;
+            player1_wins++;
         } else if (winner == 2) {
             player2_wins++;
         }
 
-        game_amount--;
+        num_games--;
+
+        if (verbose_mode) {
+            printf("\n");
+            printf("----------\n");
+            printf("\n");
+        }
     }
+
+    float player1_percent = (float)player1_wins / game_amount;
+    float player2_percent = (float)player2_wins / game_amount;
+
+    printf("Wins percentage for %s: %5.1f%% %d / %d\n", player1_template.name, player1_percent * 100.0f, player1_wins, game_amount);
+    printf("Wins percentage for %s: %5.1f%% %d / %d\n", player2_template.name, player2_percent * 100.0f, player2_wins, game_amount);
 
     return 0;
 }
