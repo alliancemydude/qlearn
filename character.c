@@ -44,6 +44,11 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
 
+    // spellcasting ability
+    if (!read_string_field(file, sheet->spellcasting_ability, sizeof(sheet->spellcasting_ability))) {
+        return 0;
+    }
+
 
 
     // strength
@@ -160,6 +165,7 @@ void print_character_sheet(const struct CharacterSheet *sheet) {
     printf("proficiency: %d\n", sheet->proficiency_bonus);
     printf("movement speed: %d\n", sheet->movement_speed);
     printf("attacks per turn: %d\n", sheet->attacks_per_turn);
+    printf("spellcasting ability: %s\n", sheet->spellcasting_ability);
 
     printf("strength: %d\n", sheet->strength);
     printf("dexterity: %d\n", sheet->dexterity);

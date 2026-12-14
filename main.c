@@ -7,10 +7,11 @@
 #include "weapon.h"
 #include "combat.h"
 #include "movement.h"
+#include "spell.h"
 
 bool verbose_mode = false;
 bool debug_mode = false;
-int game_amount = 1000000;
+int game_amount = 1000;
 
 int choose_action(struct CharacterSheet *sheet) {
     // For now, always random. Later, connect this to a learning model
@@ -69,12 +70,13 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
                 
             } else if (action == 3) {
                 // Dash
-                // Nothing yet
+                move(attacker, defender);
             } else if (action == 4) {
                 // Dodge
                 attacker->dodging = true;
             } else if (action == 5) {
                 // Cast a spell
+                cast_random_spell(attacker, defender);
             }
 
         } else if (current_action == 2) {
@@ -113,6 +115,9 @@ int main(void) {
     }
 
     if (!load_all_weapons("weapons.txt")) {
+        return 1;
+    }
+    if (!load_all_spells()) {
         return 1;
     }
     if (debug_mode) {

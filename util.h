@@ -21,6 +21,7 @@ void second_weapon(const char *list, char *out, size_t out_size);
 int sign(int n);
 int roll(int dice);
 int ability_modifier(int score);
+int spellcasting_modifier(const struct CharacterSheet *sheet);
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b);
 
 #endif

@@ -132,8 +132,26 @@ int roll(int dice) {
 
 int ability_modifier(int score) {
     int diff = score - 10;
-    if (diff >= 0) return diff / 2;
+    if (diff >= 0) {
+        return diff / 2;
+    }
     return (diff - 1) / 2;
+}
+
+int spellcasting_modifier(const struct CharacterSheet *sheet) {
+    if (strcmp(sheet->spellcasting_ability, "intelligence") == 0) {
+        return ability_modifier(sheet->intelligence);
+    }
+    if (strcmp(sheet->spellcasting_ability, "wisdom") == 0) {
+        return ability_modifier(sheet->wisdom);
+    }
+    if (strcmp(sheet->spellcasting_ability, "charisma") == 0) {
+        return ability_modifier(sheet->charisma);
+    }
+    if (strcmp(sheet->spellcasting_ability, "none") == 0) {
+        return ability_modifier(10);
+    }
+    return 0;
 }
 
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b) {

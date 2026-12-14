@@ -23,6 +23,7 @@ struct CharacterSheet {
     int movement_speed;
     int attacks_per_turn;
     int amount_of_items;
+    char spellcasting_ability[10];
 
     int strength;
     int dexterity;
@@ -76,6 +77,14 @@ struct Spell {
     int requires_attack_roll; // 0 = saving throw, 1 = spell attack roll
     char save_ability[20]; // strength / dexterity / constitution / intelligence / wisdom / charisma
     int half_on_save; // 1 = half damage on successful save
+
+    int healing_die_num;
+    int healing_die_type;
+    int healing_bonus;
+
+    char buff_stat[MAX_NAME_LEN];
+    int buff_amount;
+
     int spell_duration; // 0 = none, > 0 = spell duration in number of rounds
     int concentration; // 0 = no concentration, > 0 = concentration in number of rounds
 };
