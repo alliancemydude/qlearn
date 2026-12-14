@@ -38,6 +38,26 @@ longsword
 none
 potion of healing
 
+dummy
+100
+14
+3
+30
+2
+0
+wisdom
+10
+12
+12
+10
+16
+8
+none
+none
+dagger
+guiding bolt
+none
+
 
 goblin
 7

@@ -49,11 +49,110 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     cast_spell(attacker, defender, &spell);
 }
 
+
+
 void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
-    if (verbose_mode) {
-        printf("%s begins casting %s at %s\n", attacker->name, spell->name, defender->name);
+    // stop if the defender is dead
+    if (defender->hp < 1) {
+        return;
     }
-    // actually cast spells someday
+
+    // calculate distance and available spells
+    int dist = get_distance(attacker, defender);
+    int effective_range = spell->range;
+    if (effective_range == -1) {
+        effective_range = DEFAULT_MELEE_RANGE;
+    }
+    if (effective_range == 0) {
+        effective_range = DEFAULT_MAP_SIZE;
+    } else {
+        effective_range = spell->range;
+    } 
+
+    if (dist > effective_range) {
+        if (verbose_mode) {
+            printf("%s is out of range (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+        }
+        return;
+    }
+
+    if (verbose_mode) {
+        printf("%s casts %s at %s\n", attacker->name, spell->name, defender->name);
+    }
+
+    int spell_mod = spellcasting_modifier(attacker);
+
+    if (spell->requires_attack_roll) {
+        // make an attack roll
+        int d20 = roll(20);
+        int attack_roll = d20 + spell_mod + attacker->proficiency_bonus;
+        if (attack_roll < defender->ac) {
+            if (verbose_mode) {
+                printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
+            }
+            return;
+        }
+
+        // deal damage
+        int damage = 0;
+        for (int i = 0; i < spell->damage_die_num; i++) {
+            damage += roll(spell->damage_die_type);
+        }
+        // crits for nat 20s
+        if (d20 == 20) {
+            for (int i = 0; i < spell->damage_die_num; i++) {
+                damage += roll(spell->damage_die_type);
+            }
+        }
+
+        // handle resistance/immunity
+        if (list_contains(defender->immunities, spell->damage_type)) {
+            damage = 0;
+        } else if (list_contains(defender->resistances, spell->damage_type)) {
+            damage = damage / 2;
+        }
+
+        defender->hp -= damage;
+        if (verbose_mode) {
+            printf("  %s hits for %d %s damage. %s HP: %d\n", spell->name, damage, spell->damage_type, defender->name, defender->hp);
+        }
+        
+    } else {
+        // save spell
+        int save_dc = 8 + spell_mod + attacker->proficiency_bonus;
+        int save_bonus = save_bonus_for_ability(defender, spell->save_ability);
+        int save_roll = roll(20) + save_bonus;
+
+        // determine if saved or not
+        bool saved = (save_roll >= save_dc);
+
+        // calculate damage
+        int damage = 0;
+        for (int i = 0; i < spell->damage_die_num; i++) {
+            damage += roll(spell->damage_die_type);
+        }
+
+        // half for saves
+        if (saved) {
+            if (spell->half_on_save) {
+                damage = damage / 2;
+            } else {
+                damage = 0;
+            }
+        }
+
+        // handle resistance/immunity
+        if (list_contains(defender->immunities, spell->damage_type)) {
+            damage = 0;
+        } else if (list_contains(defender->resistances, spell->damage_type)) {
+            damage = damage / 2;
+        }
+
+        defender->hp -= damage;
+        if (verbose_mode) {
+            printf("  %s save: %d vs DC %d. %d damage. %s HP: %d\n", spell->save_ability, save_roll, save_dc, damage, defender->name, defender->hp);
+        }
+    }
 }
 
 int get_list_item(const char *list, int n, char *out, size_t out_size) {

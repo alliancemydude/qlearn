@@ -11,7 +11,7 @@
 
 bool verbose_mode = false;
 bool debug_mode = false;
-int game_amount = 1000;
+int game_amount = 10000;
 
 int choose_action(struct CharacterSheet *sheet) {
     // For now, always random. Later, connect this to a learning model
@@ -107,7 +107,7 @@ int main(void) {
     if (!make_character("spattle", &player1_template)) {
         return 1;
     }
-    if (!make_character("frost giant", &player2_template)) {
+    if (!make_character("dummy", &player2_template)) {
         return 1;
     }
     if (debug_mode) {

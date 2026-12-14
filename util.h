@@ -10,6 +10,7 @@ extern bool verbose_mode;
 extern bool debug_mode;
 
 int safe_copy(char *dst, size_t dst_size, const char *src);
+int save_bonus_for_ability(const struct CharacterSheet *sheet, const char *ability);
 int read_line(FILE *file, char *buffer, size_t size);
 int read_int_field(FILE *file, int *out);
 int read_string_field(FILE *file, char *out, size_t out_size);
