@@ -4,6 +4,8 @@ damage_die_type
 versatile_die_num
 versatile_die_type
 damage_type
+melee_range
+distance_range
 properties
 
 club
@@ -12,6 +14,8 @@ club
 0
 0
 bludgeoning
+5
+0
 none
 
 dagger
@@ -20,6 +24,8 @@ dagger
 0
 0
 piercing
+5
+20
 finesse
 
 handaxe
@@ -28,6 +34,8 @@ handaxe
 0
 0
 slashing
+5
+20
 none
 
 mace
@@ -36,6 +44,8 @@ mace
 0
 0
 bludgeoning
+5
+0
 none
 
 quarterstaff
@@ -44,6 +54,8 @@ quarterstaff
 1
 8
 bludgeoning
+5
+0
 versatile
 
 spear
@@ -52,6 +64,8 @@ spear
 1
 8
 piercing
+5
+20
 versatile
 
 battleaxe
@@ -60,6 +74,8 @@ battleaxe
 1
 10
 slashing
+5
+0
 versatile
 
 greataxe
@@ -68,6 +84,8 @@ greataxe
 0
 0
 slashing
+5
+0
 two-handed
 
 longsword
@@ -76,6 +94,8 @@ longsword
 1
 10
 slashing
+5
+0
 versatile
 
 rapier
@@ -84,6 +104,8 @@ rapier
 0
 0
 piercing
+5
+0
 finesse
 
 scimitar
@@ -92,6 +114,8 @@ scimitar
 0
 0
 slashing
+5
+0
 finesse
 
 shortsword
@@ -100,6 +124,8 @@ shortsword
 0
 0
 slashing
+5
+0
 finesse
 
 shield
@@ -108,4 +134,46 @@ shield
 0
 0
 bludgeoning
+5
+0
+none
+
+large greataxe
+3
+12
+0
+0
+slashing
+5
+0
+two-handed
+
+chimera bite
+2
+6
+0
+0
+piercing
+5
+0
+none
+
+chimera horns
+1
+12
+0
+0
+bludgeoning
+5
+0
+none
+
+chimera claws
+2
+6
+0
+0
+slashing
+5
+0
 none

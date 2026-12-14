@@ -1,0 +1,40 @@
+name
+casting time
+spell level
+range
+target
+type (heal, buff, attack)
+damage_die_num
+damage_die_type
+damage_type
+save type
+save number
+concentration
+hit_bonus
+
+fire breath
+turn 
+0
+15
+cone
+attack
+7
+8
+fire
+dexterity
+15
+false
+0
+
+magic weapon
+bonus 
+2
+0
+self
+buff
+0
+0
+none
+none
+true
+1

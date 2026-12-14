@@ -11,10 +11,12 @@
 struct CharacterSheet {
     char name[50];
     int hp;
+    int max_hp;
     int ac;
     int proficiency_bonus;
     int movement_speed;
     int attacks_per_turn;
+    int amount_of_items;
 
     int strength;
     int dexterity;
@@ -27,6 +29,7 @@ struct CharacterSheet {
     char resistances[256];
     char weapons[256];
     char spells[256];
+    char items[256];
 };
 
 struct Weapon {
@@ -36,17 +39,16 @@ struct Weapon {
     int versatile_die_num;
     int versatile_die_type;
     char damage_type[50];
+    int melee_range;
+    int distance_range;
     char properties[50];
 };
-
-struct Status {
-    int position[][];
-}
 
 struct Weapon weapon_table[MAX_WEAPONS];
 int weapon_count = 0;
 bool verbose_mode = false;
-int game_amount = 100000;
+bool debug_mode = false;
+int game_amount = 10000;
 
 // Helpers
 int read_line(FILE *file, char *buffer, size_t size) {
@@ -106,6 +108,16 @@ int read_weapon(FILE *file, struct Weapon *weapon) {
     }
     strncpy(weapon->damage_type, line, sizeof(weapon->damage_type) - 1);
     weapon->damage_type[sizeof(weapon->damage_type) - 1] = '\0';
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    weapon->melee_range = atoi(line);
+
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    weapon->distance_range = atoi(line);
 
     if (!read_line(file, line, sizeof(line))) {
         return 0;
@@ -270,6 +282,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
     sheet->hp = atoi(line);
+    sheet->max_hp = sheet->hp;
 
     // ac
     if (!read_line(file, line, sizeof(line))) {
@@ -294,6 +307,12 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
     sheet->attacks_per_turn = atoi(line);
+
+    // amount of items (all the same for now)
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    sheet->amount_of_items = atoi(line);
 
 
 
@@ -363,6 +382,13 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     strncpy(sheet->spells, line, sizeof(sheet->spells) - 1);
     sheet->spells[sizeof(sheet->spells) - 1] = '\0';
 
+    // items
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    strncpy(sheet->items, line, sizeof(sheet->items) - 1);
+    sheet->items[sizeof(sheet->items) - 1] = '\0';
+
     return 1;
 }
 
@@ -417,6 +443,7 @@ void print_character_sheet(const struct CharacterSheet *sheet) {
     printf("resistances: %s\n", sheet->resistances);
     printf("weapons: %s\n", sheet->weapons);
     printf("spells: %s\n", sheet->spells);
+    printf("items: %s\n", sheet->items);
 }
 
 // Roll function
@@ -513,54 +540,118 @@ void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
 }
 
 void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    // Find main weapon
+    // Check if character has spells (not yet implemented)
+    bool has_spells = false;
+
+    // Check if the character has items
+    bool has_items = attacker->amount_of_items > 0;
     char main_name[50];
     first_weapon(attacker->weapons, main_name, sizeof(main_name));
-
-    if (main_name[0] == '\0' || strcmp(main_name, "none") == 0) {
-        if (verbose_mode) {
-            printf("%s has no main weapon, can't two-weapon fight\n", attacker->name);
-        }
-        return;
-    }
-
-    struct Weapon main_w;
-    if (!find_weapon(main_name, &main_w)) {
-        return;
-    }
-
-    // Check that a hand is free
-    if (weapon_has_property(&main_w, "two-handed") || main_w.versatile_die_num > 0) {
-        if (verbose_mode) {
-            printf("%s can't use a bonus action to attack (%s needs both hands)\n", attacker->name, main_w.name);
-        }
-        return;
-    }
-
-    // Get the second weapon
     char off_name[50];
     second_weapon(attacker->weapons, off_name, sizeof(off_name));
+    bool has_offhand = !(main_name[0] == '\0' || strcmp(main_name, "none") == 0) && !(off_name[0]  == '\0' || strcmp(off_name,  "none") == 0);
 
-    if (off_name[0] == '\0' || strcmp(off_name, "none") == 0) {
+    // Put valid actions in a list
+    char valid[3];
+    int num_valid = 0;
+    if (has_spells) {
+        valid[num_valid++] = 's';
+    }
+    if (has_offhand) {
+        valid[num_valid++] = 'o';
+    }
+    if (has_items) {
+        valid[num_valid++] = 'i';
+    }
+
+    if (num_valid == 0) {
         if (verbose_mode) {
-            printf("%s has no off-hand weapon\n", attacker->name);
+            printf("%s has no valid bonus action\n", attacker->name);
         }
         return;
     }
 
-    struct Weapon off_w;
-    if (!find_weapon(off_name, &off_w)) {
-        if (verbose_mode) {
-            printf("%s tried to use '%s' off-hand but it wasn't found\n", attacker->name, off_name);
-        }
+    // Pick from what's allowed
+    char action_to_take = valid[roll(num_valid) - 1];
+
+    // If the action is not valid, stop
+    if (action_to_take == 'n') {
         return;
     }
 
-    // Attack
-    if (verbose_mode) {
-        printf("%s uses a bonus action to attack with %s\n", attacker->name, off_w.name);
+    if (debug_mode) {
+        printf("Trying to take a bonus action\n");
     }
-    attack_with_weapon(attacker, defender, &off_w, true);
+    if (action_to_take == 's') {
+        // Cast a spell
+        printf("How did you even get here\n");
+
+    } else if (action_to_take == 'o') {
+        // Attack with your offhand
+        struct Weapon main_w;
+        if (!find_weapon(main_name, &main_w)) {
+            return;
+        }
+
+        // Check that a hand is free
+        if (weapon_has_property(&main_w, "two-handed") || main_w.versatile_die_num > 0) {
+            if (verbose_mode) {
+                printf("%s can't use a bonus action to attack (%s needs both hands)\n", attacker->name, main_w.name);
+            }
+            return;
+        }
+
+        struct Weapon off_w;
+        if (!find_weapon(off_name, &off_w)) {
+            if (verbose_mode) {
+                printf("%s tried to use '%s' off-hand but it wasn't found\n", attacker->name, off_name);
+            }
+            return;
+        }
+
+        // Attack
+        if (verbose_mode) {
+            printf("%s uses a bonus action to attack with %s\n", attacker->name, off_w.name);
+        }
+        attack_with_weapon(attacker, defender, &off_w, true);
+    } else if (action_to_take == 'i') {
+        // Use items
+
+        // For now, only health potions
+        int healing_die = 0;
+        int healing_bonus = 0;
+        if (list_contains(attacker->items, "potion of healing")) {
+            healing_die = 2;
+            healing_bonus = 2;
+        } else if (list_contains(attacker->items, "potion of greater healing")) {
+            healing_die = 4;
+            healing_bonus = 4;
+        } else if (list_contains(attacker->items, "potion of superior healing")) {
+            healing_die = 8;
+            healing_bonus = 8;
+        } else if (list_contains(attacker->items, "potion of supreme healing")) {
+            healing_die = 10;
+            healing_bonus = 20;
+        }
+
+        if (healing_die == 0) {
+            return;
+        }
+
+        // roll for full amount of die
+        for (int i = 0; i < healing_die; i++) {
+            attacker->hp += roll(4);
+        }
+        attacker->hp += healing_bonus;
+
+        // no overflow on hp
+        if (attacker->hp > attacker->max_hp) {
+            attacker->hp = attacker->max_hp;
+        }
+
+        // remove the item
+        attacker->amount_of_items--;
+    }
 }
 
 void move(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
@@ -589,21 +680,39 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
     int digit = 100;
     for (int i = 0; i < 3; i++) {
         if (defender->hp < 1) {
-                    break;
-                }
+            break;
+        }
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
             // attack
+            if (debug_mode) {
+                printf("Trying to attack\n");
+            }
             for (int a = 0; a < attacker->attacks_per_turn; a++) {
                 attack(attacker, defender);
             }
+            if (debug_mode) {
+                printf("Passed attacking\n");
+            }
         } else if (current_action == 2) {
             // bonus action
+            if (debug_mode) {
+                printf("Trying to use a bonus action\n");
+            }
             bonus_action(attacker, defender);
+            if (debug_mode) {
+                printf("Passed using a bonus action\n");
+            }
         } else if (current_action == 3) {
             // move
+            if (debug_mode) {
+                printf("Trying to move\n");
+            }
             move(attacker, defender);
+            if (debug_mode) {
+                printf("Passed trying to move\n");
+            }
         }
         digit /= 10;
     }
@@ -617,14 +726,21 @@ int main(void) {
     struct CharacterSheet player1_template;
     struct CharacterSheet player2_template;
 
-    if (!make_character("orc", &player1_template)) {
+    if (!make_character("spattle", &player1_template)) {
         return 1;
     }
-    if (!make_character("goblin", &player2_template)) {
+    if (!make_character("frost giant", &player2_template)) {
         return 1;
     }
+    if (debug_mode) {
+        printf("Passed populating the characters\n");
+    }
+
     if (!load_all_weapons("weapons.txt")) {
         return 1;
+    }
+    if (debug_mode) {
+        printf("Passed populating the weapons\n");
     }
 
     // Print character sheets
@@ -643,7 +759,7 @@ int main(void) {
 
     // Do games
     while (num_games != 0) {
-        // Reset HP
+        // Reset HP, items, and spell slots
         struct CharacterSheet player1 = player1_template;
         struct CharacterSheet player2 = player2_template;
 
@@ -659,6 +775,9 @@ int main(void) {
             printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
             printf("\n");
         }
+        if (debug_mode) {
+            printf("Passed rolling initiative\n");
+        }
         
         // Reset action order
         int player1_actionorder = 0;
@@ -673,7 +792,13 @@ int main(void) {
             if (player1_initiative > player2_initiative) {
                 // Player 1 acts, then player 2
                 player1_actionorder = choose_action(&player1);
+                if (debug_mode) {
+                    printf("Passed choosing an action\n");
+                }
                 act(player1_actionorder, &player1, &player2);
+                if (debug_mode) {
+                    printf("Passed making an action\n");
+                }
 
                 // Check if anyone has died
                 if (player2.hp < 1) {
@@ -683,7 +808,13 @@ int main(void) {
                 }
 
                 player2_actionorder = choose_action(&player2);
+                if (debug_mode) {
+                    printf("Passed choosing an action\n");
+                }
                 act(player2_actionorder, &player2, &player1);
+                if (debug_mode) {
+                    printf("Passed making an action\n");
+                }
 
                 // Check if anyone has died
                 if (player1.hp < 1) {
@@ -696,7 +827,13 @@ int main(void) {
             } else if (player1_initiative < player2_initiative) {
                 // Player 2 acts, then player 1
                 player2_actionorder = choose_action(&player2);
+                if (debug_mode) {
+                    printf("Passed choosing an action\n");
+                }
                 act(player2_actionorder, &player2, &player1);
+                if (debug_mode) {
+                    printf("Passed making an action\n");
+                }
 
                 // Check if anyone has died
                 if (player1.hp < 1) {
@@ -706,7 +843,13 @@ int main(void) {
                 }
 
                 player1_actionorder = choose_action(&player1);
+                if (debug_mode) {
+                    printf("Passed choosing an action\n");
+                }
                 act(player1_actionorder, &player1, &player2);
+                if (debug_mode) {
+                    printf("Passed making an action\n");
+                }
 
                 // Check if anyone has died
                 if (player2.hp < 1) {
@@ -721,6 +864,9 @@ int main(void) {
             player1_wins++;
         } else if (winner == 2) {
             player2_wins++;
+        }
+        if (debug_mode) {
+            printf("Passed calculating a winner\n");
         }
 
         num_games--;
