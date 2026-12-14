@@ -1,0 +1,146 @@
+#include "util.h"
+#include <stdlib.h>
+#include <string.h>
+
+int safe_copy(char *dst, size_t dst_size, const char *src) {
+    if (dst_size == 0) {
+        return 0;
+    }
+    size_t i = 0;
+    while (i + 1 < dst_size && src[i] != '\0') {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+    return src[i] == '\0';
+}
+
+int read_line(FILE *file, char *buffer, size_t size) {
+    // Return false if at the end of the file or error
+    if (fgets(buffer, size, file) == NULL) {
+        return 0;
+    }
+
+    // Strip end of line and windows \r
+    size_t len = strlen(buffer);
+    while (len > 0 && (buffer[len - 1] == '\n' || buffer[len - 1] == '\r')) {
+        buffer[len - 1] = '\0';
+        len--;
+    }
+
+    return 1;
+}
+
+int read_int_field(FILE *file, int *out) {
+    char line[READ_BUFFER_SIZE];
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    *out = atoi(line);
+    return 1;
+}
+
+int read_string_field(FILE *file, char *out, size_t out_size) {
+    char line[READ_BUFFER_SIZE];
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+    if (!safe_copy(out, out_size, line)) {
+        printf("Warning: field truncated (source too long)\n");
+    }
+    return 1;
+}
+
+bool list_contains(const char *list, const char *item) {
+    if (list[0] == '\0' || strcmp(list, "none") == 0) {
+        return false;
+    }
+
+    size_t item_len = strlen(item);
+    const char *p = list;
+
+    while (*p) {
+        while (*p == ' ' || *p == ',' || *p == '\t') p++;
+        if (*p == '\0') {
+            break;
+        }
+
+        const char *start = p;
+        while (*p && *p != ',' && *p != ' ') {
+            p++;
+        }
+        size_t token_len = p - start;
+
+        if (token_len == item_len && strncmp(start, item, token_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void first_weapon(const char *list, char *out, size_t out_size) {
+    while (*list == ' ' || *list == '\t') list++;
+
+    size_t i = 0;
+    while (i < out_size - 1 && list[i] != '\0' && list[i] != ',') {
+        out[i] = list[i];
+        i++;
+    }
+    while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) i--;
+
+    out[i] = '\0';
+}
+
+void second_weapon(const char *list, char *out, size_t out_size) {
+    // Skip the first item
+    while (*list && *list != ',') {
+        list++;
+    }
+    if (*list == ',') {
+        list++;
+    }
+
+    while (*list == ' ' || *list == '\t') {
+        list++;
+    }
+
+    size_t i = 0;
+    while (i < out_size - 1 && list[i] != '\0' && list[i] != ',') {
+        out[i] = list[i];
+        i++;
+    }
+    while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) {
+        i--;
+    }
+
+    out[i] = '\0';
+}
+
+int sign(int n) {
+    if (n > 0) {
+        return 1;
+    }
+    if (n < 0) {
+        return -1;
+    }
+    return 0;
+}
+
+int roll(int dice) {
+    return 1 + (rand() % dice);
+}
+
+int ability_modifier(int score) {
+    int diff = score - 10;
+    if (diff >= 0) return diff / 2;
+    return (diff - 1) / 2;
+}
+
+int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b) {
+    int abs_dx = abs(b->x - a->x);
+    int abs_dy = abs(b->y - a->y);
+    if (abs_dx > abs_dy) {
+        return abs_dx;
+    }
+    return abs_dy;
+}

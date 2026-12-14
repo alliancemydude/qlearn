@@ -1,0 +1,10 @@
+name
+casting time
+spell level
+range
+target
+save type
+save number
+concentration
+hit_bonus
+temp_hp_amount

@@ -3,14 +3,12 @@ casting time
 spell level
 range
 target
-type (heal, buff, attack)
 damage_die_num
 damage_die_type
 damage_type
 save type
-save number
+save number or stat
 concentration
-hit_bonus
 
 fire breath
 turn 

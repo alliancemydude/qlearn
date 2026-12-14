@@ -1,0 +1,176 @@
+#include <stdio.h>
+#include <string.h>
+#include "character.h"
+#include "util.h"
+
+int read_character(FILE *file, struct CharacterSheet *sheet) {
+    char line[READ_BUFFER_SIZE];
+
+    // skip blank lines
+    if (!read_line(file, line, sizeof(line))) return 0;
+    while (line[0] == '\0') {
+        if (!read_line(file, line, sizeof(line))) return 0;
+    }
+    safe_copy(sheet->name, sizeof(sheet->name), line);
+
+    // hp
+    if (!read_int_field(file, &sheet->hp)) {
+        return 0;
+    }
+    sheet->max_hp = sheet->hp;
+
+    // ac
+    if (!read_int_field(file, &sheet->ac)) {
+        return 0;
+    }
+
+    // proficiency_bonus
+    if (!read_int_field(file, &sheet->proficiency_bonus)) {
+        return 0;
+    }
+
+    // movement_speed
+    if (!read_int_field(file, &sheet->movement_speed)) {
+        return 0;
+    }
+
+    // attacks per turn
+    if (!read_int_field(file, &sheet->attacks_per_turn)) {
+        return 0;
+    }
+
+    // amount of items (all the same for now)
+    if (!read_int_field(file, &sheet->amount_of_items)) {
+        return 0;
+    }
+
+
+
+    // strength
+    if (!read_int_field(file, &sheet->strength)) {
+        return 0;
+    }
+
+    // dexterity
+    if (!read_int_field(file, &sheet->dexterity)) {
+        return 0;
+    }
+
+    // constitution
+    if (!read_int_field(file, &sheet->constitution)) {
+        return 0;
+    }
+
+    // intelligence
+    if (!read_int_field(file, &sheet->intelligence)) {
+        return 0;
+    }
+
+    // wisdom
+    if (!read_int_field(file, &sheet->wisdom)) {
+        return 0;
+    }
+
+    // charisma
+    if (!read_int_field(file, &sheet->charisma)) {
+        return 0;
+    }
+
+    // status effects
+    sheet->blinded = false;
+    sheet->frightened = false;
+    sheet->incapacitated = false;
+    sheet->paralyzed = false;
+    sheet->poisoned = false;
+    sheet->prone = false;
+    sheet->restrained = false;
+    sheet->stunned = false;
+    sheet->dodging = false;
+
+
+    // immunities
+    if (!read_string_field(file, sheet->immunities, sizeof(sheet->immunities))) {
+        return 0;
+    }
+
+    // resistances
+    if (!read_string_field(file, sheet->resistances, sizeof(sheet->resistances))) {
+        return 0;
+    }
+
+    // weapons
+    if (!read_string_field(file, sheet->weapons, sizeof(sheet->weapons))) {
+        return 0;
+    }
+
+    // spells
+    if (!read_string_field(file, sheet->spells, sizeof(sheet->spells))) {
+        return 0;
+    }
+
+    // items
+    if (!read_string_field(file, sheet->items, sizeof(sheet->items))) {
+        return 0;
+    }
+
+
+    // position
+    sheet->x = 0;
+    sheet->y = 0;
+
+    return 1;
+}
+
+int make_character(const char *name, struct CharacterSheet *sheet) {
+    // Open and verify the file
+    FILE *file = fopen("sheets.txt", "r");
+    if (file == NULL) {
+        printf("Error opening file.\n");
+        return 0;
+    }
+
+    // Determine the desired name
+    struct CharacterSheet temp;
+    int found = 0;
+
+    // Read the file one line at a time
+    while (read_character(file, &temp)) {
+        if (strcmp(temp.name, name) == 0) {
+            // copy the struct
+            *sheet = temp;
+            found = 1;
+            break;
+
+        }
+    }
+
+    fclose(file);
+
+    if (!found) {
+        printf("Character '%s' was not found.\n", name);
+        return 0;
+    }
+    return 1;
+}
+
+void print_character_sheet(const struct CharacterSheet *sheet) {
+    printf("name: %s\n", sheet->name);
+    printf("hp: %d\n", sheet->hp);
+    printf("ac: %d\n", sheet->ac);
+    printf("proficiency: %d\n", sheet->proficiency_bonus);
+    printf("movement speed: %d\n", sheet->movement_speed);
+    printf("attacks per turn: %d\n", sheet->attacks_per_turn);
+
+    printf("strength: %d\n", sheet->strength);
+    printf("dexterity: %d\n", sheet->dexterity);
+    printf("constitution: %d\n", sheet->constitution);
+    printf("intelligence: %d\n", sheet->intelligence);
+    printf("wisdom: %d\n", sheet->wisdom);
+    printf("charisma: %d\n", sheet->charisma);
+
+    printf("immunities: %s\n", sheet->immunities);
+    printf("resistances: %s\n", sheet->resistances);
+    printf("weapons: %s\n", sheet->weapons);
+    printf("spells: %s\n", sheet->spells);
+    printf("items: %s\n", sheet->items);
+}

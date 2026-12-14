@@ -1,0 +1,9 @@
+name
+casting time
+spell level
+range
+target
+heal_die_num
+heal_die_type
+concentration
+temp_hp_amount
