@@ -1,7 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -std=c11 -g -O2 -pipe
 TARGET  = dnd
-SRC     = main.c util.c weapon.c character.c combat.c movement.c
+SRC     = main.c util.c weapon.c character.c combat.c movement.c spell.c
 
 $(TARGET): $(SRC)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRC)

@@ -1,9 +1,10 @@
 name
-casting time
-spell level
-range
-target
-heal_die_num
-heal_die_type
-concentration
-temp_hp_amount
+type // attack, healing, or buff
+level // 0 for cantrip, 1-9 for spell level
+casting_time // 1 = action, 2 = bonus action, 3 = reaction
+range // -1 = touch, 0 = self, > 0 = distance in feet
+healing_die_num
+healing_die_type
+healing_bonus
+spell_duration // 0 = none, > 0 = spell duration in number of rounds
+concentration // 0 = no concentration, > 0 = concentration in number of rounds

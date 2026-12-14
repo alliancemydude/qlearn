@@ -9,6 +9,10 @@
 #define READ_BUFFER_SIZE 1024
 #define DEFAULT_MELEE_RANGE 5
 #define DEFAULT_MAP_SIZE 120
+#define SPELL_ATTACK 1
+#define SPELL_HEALING 2
+#define SPELL_BUFF 3
+#define MAX_SPELLS 32
 
 struct CharacterSheet {
     char name[MAX_NAME_LEN];
@@ -57,6 +61,23 @@ struct Weapon {
     int melee_range;
     int distance_range;
     char properties[MAX_NAME_LEN];
+};
+
+struct Spell {
+    char name[MAX_NAME_LEN];
+    int type; // attack, healing, or buff
+    int level; // 0 for cantrip, 1-9 for spell level
+    int casting_time; // 1 = action, 2 = bonus action, 3 = reaction
+    int range; // -1 = touch, 0 = self, > 0 = distance in feet
+
+    int damage_die_num;
+    int damage_die_type;
+    char damage_type[MAX_NAME_LEN];
+    int requires_attack_roll; // 0 = saving throw, 1 = spell attack roll
+    char save_ability[20]; // strength / dexterity / constitution / intelligence / wisdom / charisma
+    int half_on_save; // 1 = half damage on successful save
+    int spell_duration; // 0 = none, > 0 = spell duration in number of rounds
+    int concentration; // 0 = no concentration, > 0 = concentration in number of rounds
 };
 
 struct PotionInfo {
