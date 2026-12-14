@@ -50,6 +50,11 @@ void move_toward(struct CharacterSheet *attacker, struct CharacterSheet *defende
 
 void move_away(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
     int remaining = attacker->movement_speed;
+    int smallest_distance_between = get_distance(attacker, defender);
+    bool within_five_feet = false;
+    if (smallest_distance_between <= 5) {
+        within_five_feet = true;
+    }
 
     // loop for doing each step one by one
     while (remaining > 0) {
@@ -86,12 +91,23 @@ void move_away(struct CharacterSheet *attacker, struct CharacterSheet *defender)
 
         clamp_position(attacker);
 
-        // If we couldn't move, stop trying
+        // if we can't move, stop trying
         if (attacker->x == old_x && attacker->y == old_y) {
             break;
         }
 
         remaining--;
+
+        // update the closest range if reached
+        int current_distance_between = get_distance(attacker, defender);
+        if (current_distance_between <= 5) {
+            // mark if within 5 feet
+            smallest_distance_between = current_distance_between;
+            within_five_feet = true;
+        } else if (current_distance_between > 5 && within_five_feet) {
+            // if this creature leaves melee range, they can be hit with an opportunity attack
+            attacker->attack_of_opportunity = true;
+        }
     }
 }
 

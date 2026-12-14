@@ -30,11 +30,13 @@ int choose_action(struct CharacterSheet *sheet) {
 
 void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
     // Reset effects
-    attacker->prone = false; // make sure to change this when movement is added
+    attacker->prone = false;
     attacker->dodging = false;
+    attacker->has_reaction = true;
 
     int digit = 100;
     for (int i = 0; i < 3; i++) {
+        // check if the defender is still alive
         if (defender->hp < 1) {
             break;
         }
@@ -71,6 +73,9 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
             } else if (action == 3) {
                 // Dash
                 move(attacker, defender);
+                if (attacker->attack_of_opportunity && defender->has_reaction && get_distance(attacker, defender) <= 5) {
+                    attack(attacker, defender);
+                }
             } else if (action == 4) {
                 // Dodge
                 attacker->dodging = true;
@@ -84,52 +89,45 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
             bonus_action(attacker, defender);
         } else if (current_action == 3) {
             // move
-            if (debug_mode) {
-                printf("Trying to move\n");
-            }
             move(attacker, defender);
-            if (debug_mode) {
-                printf("Passed trying to move\n");
+            if (attacker->attack_of_opportunity && defender->has_reaction && get_distance(attacker, defender) <= 5) {
+                attack(attacker, defender);
             }
         }
         digit /= 10;
+
+
     }
 }
 
 int main(void) {
-    // Seed battles
+    // seed battles
     srand(time(NULL));
 
-    // Populate the structs
+    // make the character sheets
     struct CharacterSheet player1_template;
     struct CharacterSheet player2_template;
-
     if (!make_character("spattle", &player1_template)) {
         return 1;
     }
     if (!make_character("dummy", &player2_template)) {
         return 1;
     }
-    if (debug_mode) {
-        printf("Passed populating the characters\n");
-    }
 
+    // load weapons and spells
     if (!load_all_weapons("weapons.txt")) {
         return 1;
     }
     if (!load_all_spells()) {
         return 1;
     }
-    if (debug_mode) {
-        printf("Passed populating the weapons\n");
-    }
 
-    // Print character sheets
+    // print character sheets
     print_character_sheet(&player1_template);
     printf("\n");
     print_character_sheet(&player2_template);
 
-    // Player wins
+    // track player wins
     int player1_wins = 0;
     int player2_wins = 0;
 
@@ -139,13 +137,13 @@ int main(void) {
     }
     int total_games = num_games;
 
-    // Do games
+    // do games
     while (num_games != 0) {
-        // Reset HP, items, and spell slots
+        // reset HP, items, and spell slots
         struct CharacterSheet player1 = player1_template;
         struct CharacterSheet player2 = player2_template;
 
-        // Roll initiative (for now, force different numbers. change later)
+        // roll initiative (for now, force different numbers. change later)
         int player1_initiative = 0;
         int player2_initiative = 0;
         while (player1_initiative == player2_initiative) {
@@ -157,11 +155,8 @@ int main(void) {
             printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
             printf("\n");
         }
-        if (debug_mode) {
-            printf("Passed rolling initiative\n");
-        }
         
-        // Reset action order
+        // reset action order
         int player1_actionorder = 0;
         int player2_actionorder = 0;
 
@@ -173,7 +168,7 @@ int main(void) {
         player2.y = roll(DEFAULT_MAP_SIZE);
         
 
-        // Alternate turns
+        // alternate turns
         bool both_alive = true;
         int winner = 0;
 
@@ -181,13 +176,7 @@ int main(void) {
             if (player1_initiative > player2_initiative) {
                 // Player 1 acts, then player 2
                 player1_actionorder = choose_action(&player1);
-                if (debug_mode) {
-                    printf("Passed choosing an action\n");
-                }
                 act(player1_actionorder, &player1, &player2);
-                if (debug_mode) {
-                    printf("Passed making an action\n");
-                }
 
                 // Check if anyone has died
                 if (player2.hp < 1) {
@@ -197,13 +186,7 @@ int main(void) {
                 }
 
                 player2_actionorder = choose_action(&player2);
-                if (debug_mode) {
-                    printf("Passed choosing an action\n");
-                }
                 act(player2_actionorder, &player2, &player1);
-                if (debug_mode) {
-                    printf("Passed making an action\n");
-                }
 
                 // Check if anyone has died
                 if (player1.hp < 1) {
@@ -216,13 +199,7 @@ int main(void) {
             } else if (player1_initiative < player2_initiative) {
                 // Player 2 acts, then player 1
                 player2_actionorder = choose_action(&player2);
-                if (debug_mode) {
-                    printf("Passed choosing an action\n");
-                }
                 act(player2_actionorder, &player2, &player1);
-                if (debug_mode) {
-                    printf("Passed making an action\n");
-                }
 
                 // Check if anyone has died
                 if (player1.hp < 1) {
@@ -232,13 +209,7 @@ int main(void) {
                 }
 
                 player1_actionorder = choose_action(&player1);
-                if (debug_mode) {
-                    printf("Passed choosing an action\n");
-                }
                 act(player1_actionorder, &player1, &player2);
-                if (debug_mode) {
-                    printf("Passed making an action\n");
-                }
 
                 // Check if anyone has died
                 if (player2.hp < 1) {
@@ -253,9 +224,6 @@ int main(void) {
             player1_wins++;
         } else if (winner == 2) {
             player2_wins++;
-        }
-        if (debug_mode) {
-            printf("Passed calculating a winner\n");
         }
 
         num_games--;

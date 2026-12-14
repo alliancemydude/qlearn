@@ -91,6 +91,8 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->restrained = false;
     sheet->stunned = false;
     sheet->dodging = false;
+    sheet->attack_of_opportunity = false;
+    sheet->has_reaction = true;
 
 
     // immunities

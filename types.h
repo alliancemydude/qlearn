@@ -41,6 +41,8 @@ struct CharacterSheet {
     bool restrained;
     bool stunned;
     bool dodging;
+    bool attack_of_opportunity;
+    bool has_reaction;
 
     char immunities[MAX_LIST_LEN];
     char resistances[MAX_LIST_LEN];

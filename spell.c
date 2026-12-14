@@ -49,8 +49,6 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     cast_spell(attacker, defender, &spell);
 }
 
-
-
 void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
     // stop if the defender is dead
     if (defender->hp < 1) {
