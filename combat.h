@@ -8,5 +8,6 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
 void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand);
 void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender);
 void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender);
+void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterSheet *defender);
 
 #endif

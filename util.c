@@ -56,6 +56,31 @@ int read_int_field(FILE *file, int *out) {
     return 1;
 }
 
+int read_int_list(FILE *file, int *out, int count) {
+    char line[READ_BUFFER_SIZE];
+    if (!read_line(file, line, sizeof(line))) {
+        return 0;
+    }
+
+    const char *p = line;
+    for (int i = 0; i < count; i++) {
+        while (*p == ' ' || *p == '\t' || *p == ',') {
+            p++;
+        }
+        if (*p == '\0') {
+            for (int j = i; j < count; j++) {
+                out[j] = 0;
+            }
+            return 1;
+        }
+        out[i] = atoi(p);
+        while (*p && *p != ',') {
+            p++;
+        }
+    }
+    return 1;
+}
+
 int read_string_field(FILE *file, char *out, size_t out_size) {
     char line[READ_BUFFER_SIZE];
     if (!read_line(file, line, sizeof(line))) {
@@ -177,4 +202,48 @@ int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b)
         return abs_dx;
     }
     return abs_dy;
+}
+
+int count_list_items(const char *list) {
+    int count = 0;
+    char scratch[MAX_NAME_LEN];
+    while (get_list_item(list, count, scratch, sizeof(scratch))) {
+        count++;
+    }
+    return count;
+}
+
+int get_list_item(const char *list, int n, char *out, size_t out_size) {
+    // gets the nth item, returns 0 if not enough items
+    for (int i = 0; i <= n; i++) {
+        while (*list == ' ' || *list == '\t') {
+            list++;
+        }
+        if (*list == '\0' || strcmp(list, "none") == 0) {
+            return 0;
+        }
+
+        size_t j = 0;
+        while (j < out_size - 1 && list[j] != '\0' && list[j] != ',') {
+            out[j] = list[j];
+            j++;
+        }
+        while (j > 0 && (out[j - 1] == ' ' || out[j - 1] == '\t')) {
+            j--;
+        }
+        out[j] = '\0';
+
+        if (i == n) {
+            return 1;
+        }
+
+        // Advance past the comma
+        while (*list && *list != ',') {
+            list++;
+        }
+        if (*list == ',') {
+            list++;
+        }
+    }
+    return 0;
 }

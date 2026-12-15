@@ -13,6 +13,7 @@ int safe_copy(char *dst, size_t dst_size, const char *src);
 int save_bonus_for_ability(const struct CharacterSheet *sheet, const char *ability);
 int read_line(FILE *file, char *buffer, size_t size);
 int read_int_field(FILE *file, int *out);
+int read_int_list(FILE *file, int *out, int count);
 int read_string_field(FILE *file, char *out, size_t out_size);
 
 bool list_contains(const char *list, const char *item);
@@ -24,5 +25,7 @@ int roll(int dice);
 int ability_modifier(int score);
 int spellcasting_modifier(const struct CharacterSheet *sheet);
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b);
+int count_list_items(const char *list);
+int get_list_item(const char *list, int n, char *out, size_t out_size);
 
 #endif

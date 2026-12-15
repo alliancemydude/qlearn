@@ -8,10 +8,19 @@
 #include "combat.h"
 #include "movement.h"
 #include "spell.h"
+#include "qlearn.h"
 
 bool verbose_mode = false;
 bool debug_mode = false;
 int game_amount = 10000;
+
+bool q_learning = true;
+double epsilon = 0.1;
+double alpha = 0.1; // learning rate
+double gamma = 0.95; // discount, how much future q values matter
+
+// possible action choices:
+// 1 = attack, 2 = bonus action, 3 = move
 
 int choose_action(struct CharacterSheet *sheet) {
     // For now, always random. Later, connect this to a learning model
@@ -38,6 +47,9 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
     for (int i = 0; i < 3; i++) {
         // check if the defender is still alive
         if (defender->hp < 1) {
+            break;
+        }
+        if (attacker->hp < 1) {
             break;
         }
         int current_action = (actionorder / digit) % 10;
@@ -73,8 +85,10 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
             } else if (action == 3) {
                 // Dash
                 move(attacker, defender);
-                if (attacker->attack_of_opportunity && defender->has_reaction && get_distance(attacker, defender) <= 5) {
-                    attack(attacker, defender);
+                if (defender->attack_of_opportunity && defender->has_reaction) {
+                    attack(defender, attacker);
+                    defender->has_reaction = false;
+                    defender->attack_of_opportunity = false;
                 }
             } else if (action == 4) {
                 // Dodge
@@ -90,8 +104,10 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         } else if (current_action == 3) {
             // move
             move(attacker, defender);
-            if (attacker->attack_of_opportunity && defender->has_reaction && get_distance(attacker, defender) <= 5) {
-                attack(attacker, defender);
+            if (defender->attack_of_opportunity && defender->has_reaction) {
+                attack(defender, attacker);
+                defender->has_reaction = false;
+                defender->attack_of_opportunity = false;
             }
         }
         digit /= 10;
@@ -136,6 +152,12 @@ int main(void) {
         num_games = 1;
     }
     int total_games = num_games;
+    int game_index = 0;
+    int recent_games = 0;
+    int recent_wins = 0;
+
+    // create the q-learning table
+    initialize_q_table();
 
     // do games
     while (num_games != 0) {
@@ -174,17 +196,32 @@ int main(void) {
 
         while (both_alive) {
             if (player1_initiative > player2_initiative) {
-                // Player 1 acts, then player 2
-                player1_actionorder = choose_action(&player1);
-                act(player1_actionorder, &player1, &player2);
+                // have player 1 go first
+                if (q_learning) {
+                    if (!learner_turn(&player1, &player2, alpha, gamma, epsilon)) {
+                        both_alive = false;
+                        if (player2.hp < 1) {
+                            winner = 1;
+                        } else {
+                            winner = 2;
+                        }
+                        break;
+                    }
 
-                // Check if anyone has died
-                if (player2.hp < 1) {
-                    both_alive = false;
-                    winner = 1;
-                    break;
+                } else {
+                    // non-q_learning action
+                    player1_actionorder = choose_action(&player1);
+                    act(player1_actionorder, &player1, &player2);
+
+                    // Check if anyone has died
+                    if (player2.hp < 1) {
+                        both_alive = false;
+                        winner = 1;
+                        break;
+                    }
                 }
 
+                // have player 2 act
                 player2_actionorder = choose_action(&player2);
                 act(player2_actionorder, &player2, &player1);
 
@@ -197,7 +234,7 @@ int main(void) {
 
 
             } else if (player1_initiative < player2_initiative) {
-                // Player 2 acts, then player 1
+                // player 2 acts first
                 player2_actionorder = choose_action(&player2);
                 act(player2_actionorder, &player2, &player1);
 
@@ -208,24 +245,55 @@ int main(void) {
                     break;
                 }
 
-                player1_actionorder = choose_action(&player1);
-                act(player1_actionorder, &player1, &player2);
+                // have player 1 go second
+                if (q_learning) {
+                    if (!learner_turn(&player1, &player2, alpha, gamma, epsilon)) {
+                        both_alive = false;
+                        if (player2.hp < 1) {
+                            winner = 1;
+                        } else {
+                            winner = 2;
+                        }
+                        break;
+                    }
+                } else {
+                    // non-q_learning action
+                    player1_actionorder = choose_action(&player1);
+                    act(player1_actionorder, &player1, &player2);
 
-                // Check if anyone has died
-                if (player2.hp < 1) {
-                    both_alive = false;
-                    winner = 1;
-                    break;
+                    // Check if anyone has died
+                    if (player2.hp < 1) {
+                        both_alive = false;
+                        winner = 1;
+                        break;
+                    }
                 }
             }
             
         }
+
         if (winner == 1) {
             player1_wins++;
         } else if (winner == 2) {
             player2_wins++;
         }
 
+        if (q_learning) {
+            // Logging
+            recent_games++;
+            if (winner == 1) {
+                recent_wins++;
+            }
+            if (recent_games == 100) {
+                printf("Games %d-%d: learner win rate %.1f%%\n",
+                    game_index - 99, game_index,
+                    100.0 * recent_wins / recent_games);
+                recent_wins = 0;
+                recent_games = 0;
+            }
+        }
+        
+        game_index++;
         num_games--;
 
         if (verbose_mode) {
@@ -240,6 +308,18 @@ int main(void) {
 
     printf("Wins percentage for %s: %5.1f%% %d / %d\n", player1_template.name, player1_percent * 100.0f, player1_wins, total_games);
     printf("Wins percentage for %s: %5.1f%% %d / %d\n", player2_template.name, player2_percent * 100.0f, player2_wins, total_games);
+
+    if (q_learning) {
+        printf("\nLearned Q-table:\n");
+            printf("        order 123  132  213  231  312  321\n");
+            for (int s = 0; s < NUM_STATES; s++) {
+                printf("state %d:", s);
+                for (int a = 0; a < NUM_ACTIONS; a++) {
+                    printf(" %5.2f", q_table[s][a]);
+                }
+                printf("\n");
+            }
+    }
 
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "combat.h"
 #include "util.h"
 #include "weapon.h"
+#include "spell.h"
 
 static const struct PotionInfo POTIONS[] = {
     {"potion of healing",          2,  2},
@@ -61,7 +62,37 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     // Take damage
     defender->hp -= damage;
 
+    // check for reactions
+    check_reaction_damaged(attacker, defender);
+
     return damage;
+}
+
+void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    if (!defender->has_reaction) {
+        return;
+    }
+    if (defender->hp < 1) {
+        return;
+    }
+    
+    // Find a reaction spell with trigger "damaged"
+    for (int i = 0; i < count_list_items(defender->spells); i++) {
+        char spell_name[MAX_NAME_LEN];
+        get_list_item(defender->spells, i, spell_name, sizeof(spell_name));
+        struct Spell spell;
+        if (find_spell(spell_name, &spell)) {
+            if (spell.reaction_trigger == 2) {
+            // try the next reaction spell
+            if (spell.level > 0 && defender->spell_slots[spell.level] <= 0) {
+                continue;
+            }
+            defender->has_reaction = false;
+            cast_spell(defender, attacker, &spell);
+            return;
+        }
+        }
+    }
 }
 
 void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand) {
@@ -128,12 +159,24 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     // calculate the attack
     int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus;
 
-    if (attack_roll < defender->ac) {
-        if (verbose_mode) {
-            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand ? " (off-hand)" : "", attack_roll, defender->ac);
+    // miss
+    if (attack_roll < defender->ac + defender->ac_bonus) {
+    if (verbose_mode) {
+        const char *off_hand_tag = "";
+        if (off_hand) {
+            off_hand_tag = " (off-hand)";
         }
-        return;
+
+        if (defender->ac_bonus > 0) {
+            printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag,
+                   attack_roll, defender->ac, defender->ac_bonus);
+        } else {
+            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag,
+                   attack_roll, defender->ac);
+        }
     }
+    return;
+}
 
     // deal damage
     int damage = deal_damage(attacker, defender, w, d20, off_hand);

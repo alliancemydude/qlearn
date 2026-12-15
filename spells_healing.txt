@@ -8,3 +8,28 @@ healing_die_type
 healing_bonus
 spell_duration // 0 = none, > 0 = spell duration in number of rounds
 concentration // 0 = no concentration, > 0 = concentration in number of rounds
+reaction_trigger // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
+
+cure wounds
+1
+1
+1
+-1
+1
+8
+2
+0
+0
+0
+
+healing word
+1
+1
+2
+60
+1
+4
+2
+0
+0
+0

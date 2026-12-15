@@ -177,3 +177,23 @@ slashing
 5
 0
 none
+
+hand crossbow
+1
+6
+0
+0
+piercing
+5
+30
+none
+
+heavy crossbow
+1
+10
+0
+0
+piercing
+5
+100
+two-handed

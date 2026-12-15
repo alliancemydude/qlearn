@@ -20,30 +20,37 @@ int find_spell(const char *name, struct Spell *out) {
 }
 
 void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    int count = 0;
-    char temp[MAX_NAME_LEN];
-    while (get_list_item(attacker->spells, count, temp, sizeof(temp))) {
-        count++;
+    int total = count_list_items(attacker->spells);
+
+    // Build a list of castable spells
+    char castable[MAX_SPELLS][MAX_NAME_LEN];
+    int castable_count = 0;
+
+    for (int i = 0; i < total; i++) {
+        char spell_name[MAX_NAME_LEN];
+        get_list_item(attacker->spells, i, spell_name, sizeof(spell_name));
+        struct Spell spell;
+        if (!find_spell(spell_name, &spell)) {
+            continue;
+        }
+
+        // Cantrips are always castable, leveled spells need a slot at their level.
+        if (spell.level == 0 || attacker->spell_slots[spell.level] > 0) {
+            safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
+            castable_count++;
+        }
     }
-    (void)temp;
-    if (count == 0) {
+
+    if (castable_count == 0) {
         if (verbose_mode) {
-            printf("%s has no spells\n", attacker->name);
+            printf("%s has no castable spells\n", attacker->name);
         }
         return;
     }
 
-    // Pick a random spell
-    int pick = roll(count) - 1;
-    char spell_name[MAX_NAME_LEN] = {0};
-    get_list_item(attacker->spells, pick, spell_name, sizeof(spell_name));
-
-    // Find the spell
+    int pick = roll(castable_count) - 1;
     struct Spell spell;
-    if (!find_spell(spell_name, &spell)) {
-        if (verbose_mode) {
-            printf("%s tried to cast '%s' but it wasn't found\n", attacker->name, spell_name);
-        }
+    if (!find_spell(castable[pick], &spell)) {
         return;
     }
     cast_spell(attacker, defender, &spell);
@@ -52,6 +59,14 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
     // stop if the defender is dead
     if (defender->hp < 1) {
+        return;
+    }
+
+    // leveled spells need a slot at their level
+    if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
+        if (verbose_mode) {
+            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+        }
         return;
     }
 
@@ -74,6 +89,11 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         return;
     }
 
+    // remove a spell slot
+    if (spell->level > 0) {
+        attacker->spell_slots[spell->level]--;
+    }
+
     if (verbose_mode) {
         printf("%s casts %s at %s\n", attacker->name, spell->name, defender->name);
     }
@@ -84,7 +104,7 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         // make an attack roll
         int d20 = roll(20);
         int attack_roll = d20 + spell_mod + attacker->proficiency_bonus;
-        if (attack_roll < defender->ac) {
+        if (attack_roll < defender->ac + defender->ac_bonus) {
             if (verbose_mode) {
                 printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
             }
@@ -151,41 +171,6 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
             printf("  %s save: %d vs DC %d. %d damage. %s HP: %d\n", spell->save_ability, save_roll, save_dc, damage, defender->name, defender->hp);
         }
     }
-}
-
-int get_list_item(const char *list, int n, char *out, size_t out_size) {
-    // gets the nth item, returns 0 if not enough items
-    for (int i = 0; i <= n; i++) {
-        while (*list == ' ' || *list == '\t') {
-            list++;
-        }
-        if (*list == '\0' || strcmp(list, "none") == 0) {
-            return 0;
-        }
-
-        size_t j = 0;
-        while (j < out_size - 1 && list[j] != '\0' && list[j] != ',') {
-            out[j] = list[j];
-            j++;
-        }
-        while (j > 0 && (out[j - 1] == ' ' || out[j - 1] == '\t')) {
-            j--;
-        }
-        out[j] = '\0';
-
-        if (i == n) {
-            return 1;
-        }
-
-        // Advance past the comma
-        while (*list && *list != ',') {
-            list++;
-        }
-        if (*list == ',') {
-            list++;
-        }
-    }
-    return 0;
 }
 
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *)) {
@@ -264,6 +249,9 @@ int read_attack_spell(FILE *file, struct Spell *spell) {
     if (!read_int_field(file, &spell->concentration)) {
         return 0;
     }
+    if (!read_int_field(file, &spell->reaction_trigger)) {
+        return 0;
+    }
 
     return 1;
 }
@@ -300,6 +288,9 @@ int read_buff_spell(FILE *file, struct Spell *spell) {
         return 0;
     }
     if (!read_int_field(file, &spell->concentration)) {
+        return 0;
+    }
+    if (!read_int_field(file, &spell->reaction_trigger)) {
         return 0;
     }
 
@@ -341,6 +332,9 @@ int read_healing_spell(FILE *file, struct Spell *spell) {
         return 0;
     }
     if (!read_int_field(file, &spell->concentration)) {
+        return 0;
+    }
+    if (!read_int_field(file, &spell->reaction_trigger)) {
         return 0;
     }
 

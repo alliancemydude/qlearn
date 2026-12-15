@@ -109,9 +109,18 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     if (!read_string_field(file, sheet->weapons, sizeof(sheet->weapons))) {
         return 0;
     }
+    sheet->ac_bonus = 0;
+    if (list_contains(sheet->weapons, "shield")) {
+        sheet->ac_bonus += 2;
+    }
 
     // spells
     if (!read_string_field(file, sheet->spells, sizeof(sheet->spells))) {
+        return 0;
+    }
+
+    // spell slots (index 0 unused, 1-9 = spell levels)
+    if (!read_int_list(file, sheet->spell_slots, 10)) {
         return 0;
     }
 

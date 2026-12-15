@@ -106,7 +106,7 @@ void move_away(struct CharacterSheet *attacker, struct CharacterSheet *defender)
             within_five_feet = true;
         } else if (current_distance_between > 5 && within_five_feet) {
             // if this creature leaves melee range, they can be hit with an opportunity attack
-            attacker->attack_of_opportunity = true;
+            defender->attack_of_opportunity = true;
         }
     }
 }

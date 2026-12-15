@@ -7,10 +7,6 @@ Note the winner and data.
 Repeat.
 
 Timeline:
-Add potions
-Add spells
-Add movement
-Add melee/ranged dynamics
 Create a basic q-learning environment
     Create n_states, n_actions, goal_state, and a table
 

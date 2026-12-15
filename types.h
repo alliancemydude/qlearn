@@ -7,23 +7,30 @@
 #define MAX_NAME_LEN 50
 #define MAX_LIST_LEN 256
 #define READ_BUFFER_SIZE 1024
+
 #define DEFAULT_MELEE_RANGE 5
+
 #define DEFAULT_MAP_SIZE 120
+
 #define SPELL_ATTACK 1
 #define SPELL_HEALING 2
 #define SPELL_BUFF 3
 #define MAX_SPELLS 32
+
+#define NUM_STATES 3
+#define NUM_ACTIONS 6
 
 struct CharacterSheet {
     char name[MAX_NAME_LEN];
     int hp;
     int max_hp;
     int ac;
+    int ac_bonus;
     int proficiency_bonus;
     int movement_speed;
     int attacks_per_turn;
     int amount_of_items;
-    char spellcasting_ability[10];
+    char spellcasting_ability[MAX_NAME_LEN];
 
     int strength;
     int dexterity;
@@ -48,6 +55,7 @@ struct CharacterSheet {
     char resistances[MAX_LIST_LEN];
     char weapons[MAX_LIST_LEN];
     char spells[MAX_LIST_LEN];
+    int spell_slots[MAX_LIST_LEN];
     char items[MAX_LIST_LEN];
 
     int x;
@@ -89,6 +97,7 @@ struct Spell {
 
     int spell_duration; // 0 = none, > 0 = spell duration in number of rounds
     int concentration; // 0 = no concentration, > 0 = concentration in number of rounds
+    int reaction_trigger; // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
 };
 
 struct PotionInfo {
