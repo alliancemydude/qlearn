@@ -17,7 +17,9 @@
 #define SPELL_BUFF 3
 #define MAX_SPELLS 32
 
-#define NUM_STATES 3
+#define NUM_STATES 9
+#define NUM_ATTACK_STATES 27
+#define NUM_ATTACK_ACTIONS 5 // weapon, shove, dash, dodge, spell
 #define NUM_ACTIONS 6
 
 struct CharacterSheet {
@@ -39,6 +41,9 @@ struct CharacterSheet {
     int wisdom;
     int charisma;
 
+    int initiative;
+    int team; // 0 = players, 1 = npcs
+
     bool blinded;
     bool frightened;
     bool incapacitated;
@@ -55,7 +60,7 @@ struct CharacterSheet {
     char resistances[MAX_LIST_LEN];
     char weapons[MAX_LIST_LEN];
     char spells[MAX_LIST_LEN];
-    int spell_slots[MAX_LIST_LEN];
+    int spell_slots[10];
     char items[MAX_LIST_LEN];
 
     int x;

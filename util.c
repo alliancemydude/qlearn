@@ -16,17 +16,17 @@ int safe_copy(char *dst, size_t dst_size, const char *src) {
 }
 
 int save_bonus_for_ability(const struct CharacterSheet *sheet, const char *ability) {
-    if (strcmp(ability, "strength") == 0 || strcmp(ability, "strength") == 0)
+    if (strcmp(ability, "strength") == 0)
         return ability_modifier(sheet->strength);
-    if (strcmp(ability, "dexterity") == 0 || strcmp(ability, "dexterity") == 0)
+    if (strcmp(ability, "dexterity") == 0)
         return ability_modifier(sheet->dexterity);
-    if (strcmp(ability, "constitution") == 0 || strcmp(ability, "constitution") == 0)
+    if (strcmp(ability, "constitution") == 0)
         return ability_modifier(sheet->constitution);
-    if (strcmp(ability, "intelligence") == 0 || strcmp(ability, "intelligence") == 0)
+    if (strcmp(ability, "intelligence") == 0)
         return ability_modifier(sheet->intelligence);
-    if (strcmp(ability, "wisdom") == 0 || strcmp(ability, "wisdom") == 0)
+    if (strcmp(ability, "wisdom") == 0)
         return ability_modifier(sheet->wisdom);
-    if (strcmp(ability, "charisma") == 0 || strcmp(ability, "charisma") == 0)
+    if (strcmp(ability, "charisma") == 0)
         return ability_modifier(sheet->charisma);
     return 0;
 }

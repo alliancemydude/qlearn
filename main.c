@@ -37,7 +37,41 @@ int choose_action(struct CharacterSheet *sheet) {
     return actions[action_order];
 }
 
-void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+    if (action_id == 0) {
+        // weapon attack
+        for (int a = 0; a < attacker->attacks_per_turn; a++) {
+            attack(attacker, defender);
+        }
+    } else if (action_id == 1) {
+        // shove
+        int attacker_roll = ability_modifier(attacker->strength) + roll(20);
+        int defender_stat = ability_modifier(defender->strength);
+        if (ability_modifier(defender->dexterity) > defender_stat) {
+            defender_stat = ability_modifier(defender->dexterity);
+        }
+        int defender_roll = roll(20) + defender_stat;
+        if (attacker_roll > defender_roll) {
+            defender->prone = true;
+        }
+    } else if (action_id == 2) {
+        // dash
+        move(attacker, defender);
+        if (defender->attack_of_opportunity && defender->has_reaction) {
+            attack(defender, attacker);
+            defender->has_reaction = false;
+            defender->attack_of_opportunity = false;
+        }
+    } else if (action_id == 3) {
+        // dodge
+        attacker->dodging = true;
+    } else if (action_id == 4) {
+        // spell
+        cast_random_spell(attacker, defender);
+    }
+}
+
+void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, bool is_learner) {
     // Reset effects
     attacker->prone = false;
     attacker->dodging = false;
@@ -55,49 +89,61 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
-            // attack/action
+            if (is_learner) {
+                int attack_state = encode_attack_state(attacker, defender);
+                int attack_action = pick_attack_action(attack_state, epsilon);
+                int hp_me_before = attacker->hp;
+                int hp_them_before = defender->hp;
 
-            // for now, pick randomly
-            int action = roll(5);
-
-            if (action == 1) {
-                // Weapon attack
-                for (int a = 0; a < attacker->attacks_per_turn; a++) {
-                    attack(attacker, defender);
-                }
-
-            } else if (action == 2) {
-                // Shove
-                int attacker_roll = ability_modifier(attacker->strength) + roll(20);
-                int defender_stat = ability_modifier(defender->strength);
-                if (ability_modifier(defender->dexterity) > defender_stat) {
-                    defender_stat = ability_modifier(defender->dexterity);
-                }
-                int defender_roll = defender_stat + roll(20);
-
-                if (attacker_roll > defender_roll) {
-                    // Successful shove, pushed 5 feet and knocked prone
-                    // push will be for later
-                    defender->prone = true;
-                }
-
+                execute_attack_slot_action(attack_action, attacker, defender);
                 
-            } else if (action == 3) {
-                // Dash
-                move(attacker, defender);
-                if (defender->attack_of_opportunity && defender->has_reaction) {
-                    attack(defender, attacker);
-                    defender->has_reaction = false;
-                    defender->attack_of_opportunity = false;
-                }
-            } else if (action == 4) {
-                // Dodge
-                attacker->dodging = true;
-            } else if (action == 5) {
-                // Cast a spell
-                cast_random_spell(attacker, defender);
-            }
+                double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
+                int next_attack_state = encode_attack_state(attacker, defender);
 
+                update_attack_q(attack_state, attack_action, next_attack_state, attack_reward, alpha, gamma);
+
+            } else {
+                int action = roll(5);
+
+                if (action == 1) {
+                    // Weapon attack
+                    for (int a = 0; a < attacker->attacks_per_turn; a++) {
+                        attack(attacker, defender);
+                    }
+
+                } else if (action == 2) {
+                    // Shove
+                    int attacker_roll = ability_modifier(attacker->strength) + roll(20);
+                    int defender_stat = ability_modifier(defender->strength);
+                    if (ability_modifier(defender->dexterity) > defender_stat) {
+                        defender_stat = ability_modifier(defender->dexterity);
+                    }
+                    int defender_roll = defender_stat + roll(20);
+
+                    if (attacker_roll > defender_roll) {
+                        // Successful shove, pushed 5 feet and knocked prone
+                        // push will be for later
+                        defender->prone = true;
+                    }
+
+                    
+                } else if (action == 3) {
+                    // Dash
+                    move(attacker, defender);
+                    if (defender->attack_of_opportunity && defender->has_reaction) {
+                        attack(defender, attacker);
+                        defender->has_reaction = false;
+                        defender->attack_of_opportunity = false;
+                    }
+                } else if (action == 4) {
+                    // Dodge
+                    attacker->dodging = true;
+                } else if (action == 5) {
+                    // Cast a spell
+                    cast_random_spell(attacker, defender);
+                }
+            }
+            
         } else if (current_action == 2) {
             // bonus action
             bonus_action(attacker, defender);
@@ -107,8 +153,8 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
             if (defender->attack_of_opportunity && defender->has_reaction) {
                 attack(defender, attacker);
                 defender->has_reaction = false;
-                defender->attack_of_opportunity = false;
             }
+            defender->attack_of_opportunity = false;
         }
         digit /= 10;
 
@@ -129,6 +175,8 @@ int main(void) {
     if (!make_character("dummy", &player2_template)) {
         return 1;
     }
+    player1_template.team = 0;
+    player2_template.team = 1;
 
     // load weapons and spells
     if (!load_all_weapons("weapons.txt")) {
@@ -158,126 +206,150 @@ int main(void) {
 
     // create the q-learning table
     initialize_q_table();
+    initialize_attack_q_table();
 
     // do games
     while (num_games != 0) {
         // reset HP, items, and spell slots
         struct CharacterSheet player1 = player1_template;
         struct CharacterSheet player2 = player2_template;
-
-        // roll initiative (for now, force different numbers. change later)
-        int player1_initiative = 0;
-        int player2_initiative = 0;
-        while (player1_initiative == player2_initiative) {
-            player1_initiative = roll(20) + ability_modifier(player1.dexterity);
-            player2_initiative = roll(20) + ability_modifier(player2.dexterity);
-        }
-        if (verbose_mode) {
-            printf("%s rolled a %d for initiative\n", player1.name, player1_initiative);
-            printf("%s rolled a %d for initiative\n", player2.name, player2_initiative);
-            printf("\n");
-        }
         
-        // reset action order
-        int player1_actionorder = 0;
-        int player2_actionorder = 0;
+        // build the combatant list
+        struct CharacterSheet *combatants[8];
+        int combatant_count = 2;
+        combatants[0] = &player1;
+        combatants[1] = &player2;
 
-        // randomly place the characters
-        player1.x = roll(DEFAULT_MAP_SIZE);
-        player1.y = roll(DEFAULT_MAP_SIZE);
+        // roll initiative
+        for (int i = 0; i < combatant_count; i++) {
+            combatants[i]->initiative = roll(20) + ability_modifier(combatants[i]->dexterity);
+        }
 
-        player2.x = roll(DEFAULT_MAP_SIZE);
-        player2.y = roll(DEFAULT_MAP_SIZE);
-        
+        // make the turn order
+        int turn_order[8];
+        for (int i = 0; i < combatant_count; i++) {
+            turn_order[i] = i;
+        }
 
-        // alternate turns
-        bool both_alive = true;
-        int winner = 0;
+        // sort turn order by initiative, descending (bubble sort. booo)
+        for (int i = 0; i < combatant_count - 1; i++) {
+            for (int j = 0; j < combatant_count - 1 - i; j++) {
+                int a = turn_order[j];
+                int b = turn_order[j + 1];
+                bool swap = false;
 
-        while (both_alive) {
-            if (player1_initiative > player2_initiative) {
-                // have player 1 go first
-                if (q_learning) {
-                    if (!learner_turn(&player1, &player2, alpha, gamma, epsilon)) {
-                        both_alive = false;
-                        if (player2.hp < 1) {
-                            winner = 1;
-                        } else {
-                            winner = 2;
-                        }
-                        break;
-                    }
-
-                } else {
-                    // non-q_learning action
-                    player1_actionorder = choose_action(&player1);
-                    act(player1_actionorder, &player1, &player2);
-
-                    // Check if anyone has died
-                    if (player2.hp < 1) {
-                        both_alive = false;
-                        winner = 1;
-                        break;
+                // swap if the next combatant has a higher initiative
+                if (combatants[a]->initiative < combatants[b]->initiative) {
+                    swap = true;
+                } else if (combatants[a]->initiative == combatants[b]->initiative) {
+                    // tied, higher dex takes it
+                    if (ability_modifier(combatants[a]->dexterity) < ability_modifier(combatants[b]->dexterity)) {
+                        swap = true;
                     }
                 }
 
-                // have player 2 act
-                player2_actionorder = choose_action(&player2);
-                act(player2_actionorder, &player2, &player1);
-
-                // Check if anyone has died
-                if (player1.hp < 1) {
-                    both_alive = false;
-                    winner = 2;
-                    break;
-                }
-
-
-            } else if (player1_initiative < player2_initiative) {
-                // player 2 acts first
-                player2_actionorder = choose_action(&player2);
-                act(player2_actionorder, &player2, &player1);
-
-                // Check if anyone has died
-                if (player1.hp < 1) {
-                    both_alive = false;
-                    winner = 2;
-                    break;
-                }
-
-                // have player 1 go second
-                if (q_learning) {
-                    if (!learner_turn(&player1, &player2, alpha, gamma, epsilon)) {
-                        both_alive = false;
-                        if (player2.hp < 1) {
-                            winner = 1;
-                        } else {
-                            winner = 2;
-                        }
-                        break;
-                    }
-                } else {
-                    // non-q_learning action
-                    player1_actionorder = choose_action(&player1);
-                    act(player1_actionorder, &player1, &player2);
-
-                    // Check if anyone has died
-                    if (player2.hp < 1) {
-                        both_alive = false;
-                        winner = 1;
-                        break;
-                    }
+                if (swap) {
+                    turn_order[j] = b;
+                    turn_order[j + 1] = a;
                 }
             }
-            
         }
 
+        // print out initiative order
+        if (verbose_mode) {
+            printf("Initiative order:\n");
+            for (int i = 0; i < combatant_count; i++) {
+                struct CharacterSheet *c = combatants[turn_order[i]];
+                printf(" %s: %d]\n", c->name, c->initiative);
+            }
+            printf("\n");
+        }
+
+        // place characters at random
+        for (int i = 0; i < combatant_count; i++) {
+            combatants[i]->x = roll(DEFAULT_MAP_SIZE);
+            combatants[i]->y = roll(DEFAULT_MAP_SIZE);
+        }
+
+        // game parameters
+        bool combat_continuing = true;
+        int winner = -1;
+
+        // combat loop
+        while (combat_continuing) {
+            for (int i = 0; i < combatant_count; i++) {
+                // choose the first character, in order of initiative
+                int actor_index = turn_order[i];
+                struct CharacterSheet *actor = combatants[actor_index];
+                if (actor->hp < 1) {
+                    continue;
+                }
+
+                // find target, for now the first living enemy
+                struct CharacterSheet *target = NULL;
+                for (int j = 0; j < combatant_count; j++) {
+                    // skip allies
+                    if (combatants[j]->team == actor->team) {
+                        continue;
+                    }
+                    
+                    // skip the dead
+                    if (combatants[j]->hp < 1) {
+                        continue;
+                    }
+
+                    target = combatants[j];
+                    break;
+                }
+
+                // stop if there are no enemies left
+                if (target == NULL) {
+                    combat_continuing = false;
+                    winner = actor->team;
+                    break;
+                }
+
+                // (finally) take their turn
+                if (q_learning) {
+                    learner_turn(actor, target, alpha, gamma, epsilon);
+                } else {
+                    int actionorder = choose_action(actor);
+                    act(actionorder, actor, target, false);
+                }
+
+                // check if either team is dead
+                bool team0_living = false;
+                bool team1_living = false;
+                for (int j = 0; j < combatant_count; j++) {
+                    if (combatants[j]->hp > 0) {
+                        if (combatants[j]->team == 0) {
+                            team0_living = true;
+                        } else {
+                            team1_living = true;
+                        }
+                    }
+                }
+                if (!team0_living) {
+                    combat_continuing = false;
+                    winner = 1;
+                    break;
+                }
+                if (!team1_living) {
+                    combat_continuing = false;
+                    winner = 0;
+                    break;
+                }
+            }
+        }
+
+        // track wins
         if (winner == 1) {
             player1_wins++;
         } else if (winner == 2) {
             player2_wins++;
         }
 
+        // track q-learning
         if (q_learning) {
             // Logging
             recent_games++;
@@ -311,11 +383,14 @@ int main(void) {
 
     if (q_learning) {
         printf("\nLearned Q-table:\n");
-            printf("        order 123  132  213  231  312  321\n");
-            for (int s = 0; s < NUM_STATES; s++) {
-                printf("state %d:", s);
-                for (int a = 0; a < NUM_ACTIONS; a++) {
-                    printf(" %5.2f", q_table[s][a]);
+            printf("               order  wpn  shove  dash  dodge  spell\n");
+            for (int s = 0; s < NUM_ATTACK_STATES; s++) {
+                int my_hp = s / 9;
+                int their_hp = (s / 3) % 3;
+                int dist = s % 3;
+                printf("state %2d (me=%d them=%d dist=%d):", s, my_hp, their_hp, dist);
+                for (int a = 0; a < NUM_ATTACK_ACTIONS; a++) {
+                    printf(" %5.2f", attack_q[s][a]);
                 }
                 printf("\n");
             }

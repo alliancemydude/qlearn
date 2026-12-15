@@ -37,7 +37,7 @@ sacred flame
 8
 radiant
 0
-DEX
+dexterity
 0
 0
 0
@@ -82,7 +82,7 @@ fireball
 6
 fire
 0
-DEX
+dexterity
 1
 0
 0

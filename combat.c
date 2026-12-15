@@ -168,11 +168,9 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         }
 
         if (defender->ac_bonus > 0) {
-            printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag,
-                   attack_roll, defender->ac, defender->ac_bonus);
+            printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
         } else {
-            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag,
-                   attack_roll, defender->ac);
+            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
         }
     }
     return;
@@ -182,8 +180,12 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     int damage = deal_damage(attacker, defender, w, d20, off_hand);
 
     if (verbose_mode) {
-        printf("%s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand ? " (off-hand)" : "",
-               damage, w->damage_type, attack_roll, defender->ac, defender->name, defender->hp);
+        const char *off_hand_tag = "";
+        if (off_hand) {
+            off_hand_tag = " (off-hand)";
+        }
+        printf("%s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
+            damage, w->damage_type, attack_roll, defender->ac, defender->name, defender->hp);
     }
 }
 

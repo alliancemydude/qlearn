@@ -5,6 +5,7 @@
 #include "spell.h"
 #include "util.h"
 #include "types.h"
+#include "combat.h"
 
 struct Spell spell_table[MAX_SPELLS];
 int spell_count = 0;
@@ -73,14 +74,11 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
     // calculate distance and available spells
     int dist = get_distance(attacker, defender);
     int effective_range = spell->range;
-    if (effective_range == -1) {
+    if (spell->range == -1) {
         effective_range = DEFAULT_MELEE_RANGE;
-    }
-    if (effective_range == 0) {
+    } else if (effective_range == 0) {
         effective_range = DEFAULT_MAP_SIZE;
-    } else {
-        effective_range = spell->range;
-    } 
+    }
 
     if (dist > effective_range) {
         if (verbose_mode) {
@@ -167,6 +165,8 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         }
 
         defender->hp -= damage;
+        check_reaction_damaged(attacker, defender);
+
         if (verbose_mode) {
             printf("  %s save: %d vs DC %d. %d damage. %s HP: %d\n", spell->save_ability, save_roll, save_dc, damage, defender->name, defender->hp);
         }
