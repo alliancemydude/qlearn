@@ -1,4 +1,6 @@
 name
+level
+class
 hp
 ac
 proficiency_bonus
@@ -20,6 +22,8 @@ spell_slots (levels 0-9, 0 = cantrip/unused)
 item, item, item
 
 spattle
+11
+bone knight
 104
 22
 4
@@ -41,6 +45,8 @@ none
 none
 
 leowarrin
+11
+rogue
 70
 16
 4
@@ -59,9 +65,11 @@ none
 shortsword, dagger
 none
 none
-superior healing potion
+none
 
 dummy
+0
+none
 140
 18
 4
@@ -84,6 +92,8 @@ superior healing potion
 
 
 goblin
+0
+none
 7
 15
 2
@@ -105,6 +115,8 @@ none
 none
 
 orc
+0
+none
 15
 13
 2
@@ -126,6 +138,8 @@ none
 none
 
 spy
+0
+none
 27
 12
 2
@@ -147,6 +161,8 @@ none
 none
 
 bandit captain
+0
+none
 65
 15
 2
@@ -168,6 +184,8 @@ none
 none
 
 chimera
+0
+none
 114
 14
 3
@@ -189,6 +207,8 @@ none
 none
 
 frost giant
+0
+none
 138
 15
 3

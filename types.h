@@ -8,6 +8,8 @@
 #define MAX_LIST_LEN 256
 #define READ_BUFFER_SIZE 1024
 
+#define MAX_COMBATANTS 8
+
 #define DEFAULT_MELEE_RANGE 5
 
 #define DEFAULT_MAP_SIZE 120
@@ -22,8 +24,13 @@
 #define NUM_ATTACK_ACTIONS 5 // weapon, shove, dash, dodge, spell
 #define NUM_ACTIONS 6
 
+#define NUM_MOVE_STATES 27
+#define NUM_MOVE_ACTIONS 2
+
 struct CharacterSheet {
     char name[MAX_NAME_LEN];
+    int level;
+    char class[MAX_NAME_LEN];
     int hp;
     int max_hp;
     int ac;
@@ -55,6 +62,10 @@ struct CharacterSheet {
     bool dodging;
     bool attack_of_opportunity;
     bool has_reaction;
+
+    // rogue stuff
+    bool ally_nearby;
+    bool sneak_attacked_this_turn;
 
     char immunities[MAX_LIST_LEN];
     char resistances[MAX_LIST_LEN];

@@ -151,7 +151,13 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         // half for saves
         if (saved) {
             if (spell->half_on_save) {
+                // deal half damage on a save
                 damage = damage / 2;
+
+                if (strcmp(defender->class, "rogue") == 0 && defender->level > 6 && strcmp(spell->save_ability, "dexterity") == 0) {
+                    // rogues above level 6 take no damage from saved dex attacks
+                    damage = 0;
+                }
             } else {
                 damage = 0;
             }

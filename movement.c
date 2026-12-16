@@ -112,9 +112,7 @@ void move_away(struct CharacterSheet *attacker, struct CharacterSheet *defender)
 }
 
 void move(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    // randomly decide if the character is moving toward or away from the target
-    int choice = roll(2);
-
+    int choice = roll(2);   // 1 or 2
     if (choice == 1) {
         move_toward(attacker, defender);
     } else {
@@ -122,6 +120,7 @@ void move(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
     }
 
     if (verbose_mode) {
-        printf("%s moved to (%d, %d)  [defender at (%d, %d)]\n", attacker->name, attacker->x, attacker->y, defender->x, defender->y);
+        printf("%s moved to (%d, %d)  [defender at (%d, %d)]\n",
+               attacker->name, attacker->x, attacker->y, defender->x, defender->y);
     }
 }

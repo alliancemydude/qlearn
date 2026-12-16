@@ -13,6 +13,16 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     }
     safe_copy(sheet->name, sizeof(sheet->name), line);
 
+    // level
+    if (!read_int_field(file, &sheet->level)) {
+        return 0;
+    }
+
+    // class
+    if (!read_string_field(file, sheet->class, sizeof(sheet->class))) {
+        return 0;
+    }
+
     // hp
     if (!read_int_field(file, &sheet->hp)) {
         return 0;
@@ -93,6 +103,10 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->dodging = false;
     sheet->attack_of_opportunity = false;
     sheet->has_reaction = true;
+
+    // rogue stuff
+    sheet->ally_nearby = true; // change this later
+    sheet->sneak_attacked_this_turn = false;
 
 
     // immunities

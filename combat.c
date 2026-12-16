@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 #include "combat.h"
 #include "util.h"
 #include "weapon.h"
@@ -41,6 +42,16 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         damage += roll(die_type);
     }
 
+    // deal rogue damage, which is ceiling(level / 2)
+    int level = attacker->level;
+    int divisor = 2;
+    int num_sneak_attacks = (level + divisor - 1) / divisor;
+    if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) {
+        for (int i = 0; i < num_sneak_attacks; i++) {
+            damage += roll(6);
+        }
+    }
+
     // Nat 20, double die (until changed to house rule)
     if (d20 == 20) {
         for (int i = 0; i < die_num; i++) {
@@ -57,6 +68,12 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         damage = 0;
     } else if (list_contains(defender->resistances, w->damage_type)) {
         damage = damage / 2;
+    }
+
+    // uncanny dodge for rogues
+    if (strcmp(defender->class, "rogue") == 0 && defender->level > 4 && defender->has_reaction) {
+        damage = damage / 2;
+        defender->has_reaction = false;
     }
 
     // Take damage
