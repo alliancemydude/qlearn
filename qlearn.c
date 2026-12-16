@@ -33,10 +33,10 @@ int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b) 
     return 2; // far away
 }
 
-int pick_action(struct QLearner *l, int state, double epsilon) {
+int pick_action(struct QLearner *l, int state) {
     // explore, pick uniformly at random
     double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < epsilon) {
+    if (roll_val < EPSILON) {
         return rand() % NUM_ACTIONS;
     }
 
@@ -50,10 +50,10 @@ int pick_action(struct QLearner *l, int state, double epsilon) {
     return best;
 }
 
-int pick_attack_action(struct QLearner *l, int state, double epsilon) {
+int pick_attack_action(struct QLearner *l, int state) {
     // pick an attack action based on the highest value in a state
     double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < epsilon) {
+    if (roll_val < EPSILON) {
         return rand() % NUM_ATTACK_ACTIONS;
     }
     int best = 0;
@@ -65,10 +65,10 @@ int pick_attack_action(struct QLearner *l, int state, double epsilon) {
     return best;
 }
 
-int pick_move_action(struct QLearner *l, int state, double epsilon) {
+int pick_move_action(struct QLearner *l, int state) {
     // pick a move action based on the highest value in a state
     double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < epsilon) {
+    if (roll_val < EPSILON) {
         return rand() % NUM_MOVE_ACTIONS;
     }
     int best = 0;
@@ -105,7 +105,7 @@ void initialize_move_q_table(struct QLearner *l) {
     }
 }
 
-void update_q(struct QLearner *l, int state, int action, int next_state, double reward, double alpha, double gamma) {
+void update_q(struct QLearner *l, int state, int action, int next_state, double reward) {
     if (l->frozen) {
         return;
     }
@@ -115,11 +115,11 @@ void update_q(struct QLearner *l, int state, int action, int next_state, double 
             max_next = l->q_table[next_state][i];
         }
     }
-    double target = reward + gamma * max_next;
-    l->q_table[state][action] += alpha * (target - l->q_table[state][action]);
+    double target = reward + GAMMA * max_next;
+    l->q_table[state][action] += ALPHA * (target - l->q_table[state][action]);
 }
 
-void update_attack_q(struct QLearner *l, int state, int action, int next_state, double reward, double alpha, double gamma) {
+void update_attack_q(struct QLearner *l, int state, int action, int next_state, double reward) {
     if (l->frozen) {
         return;
     }
@@ -129,11 +129,11 @@ void update_attack_q(struct QLearner *l, int state, int action, int next_state, 
             max_next = l->attack_q[next_state][i];
         }
     }
-    double target = reward + gamma * max_next;
-    l->attack_q[state][action] += alpha * (target - l->attack_q[state][action]);
+    double target = reward + GAMMA * max_next;
+    l->attack_q[state][action] += ALPHA * (target - l->attack_q[state][action]);
 }
 
-void update_move_q(struct QLearner *l, int state, int action, int next_state, double reward, double alpha, double gamma) {
+void update_move_q(struct QLearner *l, int state, int action, int next_state, double reward) {
     if (l->frozen) {
         return;
     }
@@ -143,8 +143,8 @@ void update_move_q(struct QLearner *l, int state, int action, int next_state, do
             max_next = l->move_q[next_state][i];
         }
     }
-    double target = reward + gamma * max_next;
-    l->move_q[state][action] += alpha * (target - l->move_q[state][action]);
+    double target = reward + GAMMA * max_next;
+    l->move_q[state][action] += ALPHA * (target - l->move_q[state][action]);
 }
 
 int encode_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
@@ -170,9 +170,9 @@ int encode_move_state(const struct CharacterSheet *me, const struct CharacterShe
     return my_hp * 9 + their_hp * 3 + dist;
 }
 
-int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *target, double alpha, double gamma, double epsilon) {
+int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *target) {
     int state = encode_state(actor, target);
-    int action_index = pick_action(l, state, epsilon);
+    int action_index = pick_action(l, state);
 
     int hp_before_me = actor->hp;
     int hp_before_them = target->hp;
@@ -188,7 +188,7 @@ int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct Charac
     }
 
     int next_state = encode_state(actor, target);
-    update_q(l, state, action_index, next_state, reward, alpha, gamma);
+    update_q(l, state, action_index, next_state, reward);
 
     if (target->hp < 1 || actor->hp < 1) {
         return 0;

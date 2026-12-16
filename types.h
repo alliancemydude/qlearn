@@ -14,6 +14,10 @@
 
 #define DEFAULT_MAP_SIZE 120
 
+#define EPSILON 0.1
+#define ALPHA 0.1
+#define GAMMA 0.95
+
 #define SPELL_ATTACK 1
 #define SPELL_HEALING 2
 #define SPELL_BUFF 3
@@ -62,6 +66,10 @@ struct CharacterSheet {
     bool dodging;
     bool attack_of_opportunity;
     bool has_reaction;
+
+    // spells
+    bool concentrating;
+    int concentration_turns_remaining;
 
     // rogue stuff
     bool ally_nearby;

@@ -197,3 +197,13 @@ piercing
 5
 100
 two-handed
+
+spine
+1
+10
+0
+0
+slashing
+10
+0
+finesse

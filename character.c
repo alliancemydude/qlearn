@@ -104,6 +104,10 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->attack_of_opportunity = false;
     sheet->has_reaction = true;
 
+    // spells
+    sheet->concentrating = false;
+    sheet->concentration_turns_remaining = 0;
+
     // rogue stuff
     sheet->ally_nearby = true; // change this later
     sheet->sneak_attacked_this_turn = false;

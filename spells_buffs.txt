@@ -7,3 +7,13 @@ buff_stat
 buff_amount
 concentration // 0 = no concentration, > 0 = concentration in number of rounds
 reaction_trigger // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
+
+thunderous smite
+2
+1
+2
+0
+none
+0
+10
+0

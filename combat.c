@@ -47,9 +47,21 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     int divisor = 2;
     int num_sneak_attacks = (level + divisor - 1) / divisor;
     if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) {
-        for (int i = 0; i < num_sneak_attacks; i++) {
-            damage += roll(6);
+        // take no damage if immune to piercing damage
+        if (strcmp(defender->immunities, "piercing") == 0) {
+            damage += 0;
         }
+
+        // take damage
+        for (int i = 0; i < num_sneak_attacks; i++) {
+            // take half damage if resistant
+            if (strcmp(defender->resistances, "piercing") == 0) {
+                damage += (roll(6) / 2);
+            } else {
+                damage += roll(6);
+            }
+        }
+        attacker->sneak_attacked_this_turn = true;
     }
 
     // Nat 20, double die (until changed to house rule)
@@ -78,6 +90,20 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
 
     // Take damage
     defender->hp -= damage;
+
+    // do concentration checks
+    int concentration_goal = 10;
+    int half_damage = damage / 2;
+    if (half_damage > 10) {
+        concentration_goal = half_damage;
+    }
+    if (defender->concentrating) {
+        if (concentration_goal > roll(20) + ability_modifier(defender->constitution)) {
+            defender->concentrating = false;
+            defender->concentration_turns_remaining = 0;
+            // later add that spell effect on allies also disappears
+        }
+    }
 
     // check for reactions
     check_reaction_damaged(attacker, defender);

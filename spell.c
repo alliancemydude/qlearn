@@ -98,6 +98,8 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
 
     int spell_mod = spellcasting_modifier(attacker);
 
+    // make attack roll/save
+    int damage = 0;
     if (spell->requires_attack_roll) {
         // make an attack roll
         int d20 = roll(20);
@@ -110,7 +112,6 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         }
 
         // deal damage
-        int damage = 0;
         for (int i = 0; i < spell->damage_die_num; i++) {
             damage += roll(spell->damage_die_type);
         }
@@ -120,19 +121,6 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
                 damage += roll(spell->damage_die_type);
             }
         }
-
-        // handle resistance/immunity
-        if (list_contains(defender->immunities, spell->damage_type)) {
-            damage = 0;
-        } else if (list_contains(defender->resistances, spell->damage_type)) {
-            damage = damage / 2;
-        }
-
-        defender->hp -= damage;
-        if (verbose_mode) {
-            printf("  %s hits for %d %s damage. %s HP: %d\n", spell->name, damage, spell->damage_type, defender->name, defender->hp);
-        }
-        
     } else {
         // save spell
         int save_dc = 8 + spell_mod + attacker->proficiency_bonus;
@@ -143,7 +131,6 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
         bool saved = (save_roll >= save_dc);
 
         // calculate damage
-        int damage = 0;
         for (int i = 0; i < spell->damage_die_num; i++) {
             damage += roll(spell->damage_die_type);
         }
@@ -162,21 +149,23 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
                 damage = 0;
             }
         }
-
-        // handle resistance/immunity
-        if (list_contains(defender->immunities, spell->damage_type)) {
-            damage = 0;
-        } else if (list_contains(defender->resistances, spell->damage_type)) {
-            damage = damage / 2;
-        }
-
-        defender->hp -= damage;
-        check_reaction_damaged(attacker, defender);
-
-        if (verbose_mode) {
-            printf("  %s save: %d vs DC %d. %d damage. %s HP: %d\n", spell->save_ability, save_roll, save_dc, damage, defender->name, defender->hp);
-        }
     }
+
+    // handle resistance/immunity
+    if (list_contains(defender->immunities, spell->damage_type)) {
+        damage = 0;
+    } else if (list_contains(defender->resistances, spell->damage_type)) {
+        damage = damage / 2;
+    }
+
+    // set concentration
+    if (spell->concentration > 0) {
+        attacker->concentrating = true;
+        attacker->concentration_turns_remaining = spell->concentration;
+    }
+
+    defender->hp -= damage;
+    check_reaction_damaged(attacker, defender);
 }
 
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *)) {
