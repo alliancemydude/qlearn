@@ -34,10 +34,12 @@ int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b) 
 }
 
 int pick_action(struct QLearner *l, int state) {
-    // explore, pick uniformly at random
-    double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < EPSILON) {
-        return rand() % NUM_ACTIONS;
+    if (!l->frozen) {
+        // explore, pick uniformly at random
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return rand() % NUM_ACTIONS;
+        }
     }
 
     // pick the action with the highest Q in this state
@@ -51,11 +53,14 @@ int pick_action(struct QLearner *l, int state) {
 }
 
 int pick_attack_action(struct QLearner *l, int state) {
-    // pick an attack action based on the highest value in a state
-    double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < EPSILON) {
-        return rand() % NUM_ATTACK_ACTIONS;
+    if (!l->frozen) {
+        // pick an attack action based on the highest value in a state
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return rand() % NUM_ATTACK_ACTIONS;
+        }
     }
+    
     int best = 0;
     for (int i = 1; i < NUM_ATTACK_ACTIONS; i++) {
         if (l->attack_q[state][i] > l->attack_q[state][best]) {
@@ -66,11 +71,14 @@ int pick_attack_action(struct QLearner *l, int state) {
 }
 
 int pick_move_action(struct QLearner *l, int state) {
-    // pick a move action based on the highest value in a state
-    double roll_val = (double)rand() / (double)RAND_MAX;
-    if (roll_val < EPSILON) {
-        return rand() % NUM_MOVE_ACTIONS;
+    if (!l->frozen) {
+        // pick a move action based on the highest value in a state
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return rand() % NUM_MOVE_ACTIONS;
+        }
     }
+    
     int best = 0;
     for (int i = 1; i < NUM_MOVE_ACTIONS; i++) {
         if (l->move_q[state][i] > l->move_q[state][best]) {

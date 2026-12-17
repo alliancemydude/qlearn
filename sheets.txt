@@ -51,7 +51,7 @@ rogue
 16
 4
 40
-2
+1
 0
 none
 12
@@ -64,7 +64,30 @@ none
 none
 shortsword, dagger
 none
+0
 none
+
+erie
+11
+warlock
+85
+16
+4
+30
+1
+0
+charisma
+12
+12
+14
+10
+10
+18
+none
+none
+shortsword
+eldritch blast, fireball
+0, 0, 0, 0, 0, 2, 0, 0, 0, 0
 none
 
 dummy
