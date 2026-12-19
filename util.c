@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+
 int safe_copy(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
         return 0;

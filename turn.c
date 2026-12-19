@@ -18,7 +18,7 @@ static const struct PotionInfo POTIONS[] = {
     {NULL, 0, 0},
 };
 
-void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
     if (action_id == 0) {
         // weapon attack
         for (int a = 0; a < attacker->attacks_per_turn; a++) {
@@ -48,14 +48,14 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         attacker->dodging = true;
     } else if (action_id == 4) {
         // spell
-        cast_random_spell(attacker, defender, 1);
+        cast_random_spell(attacker, defender, lowest_ally, 1);
     } else if (action_id == 5) {
         // disengage
         attacker->disengaging = true;
     }
 }
 
-void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
     if (action_id == 0) {
         // off-hand attack
 
@@ -100,7 +100,7 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
             }
             return;
         }
-        cast_random_spell(attacker, defender, 2);
+        cast_random_spell(attacker, defender, lowest_ally, 2);
     } else if (action_id == 2) {
         // drink a potion
 
@@ -151,7 +151,7 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
     }
 }
 
-void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
     // Reset effects
     attacker->prone = false;
     attacker->dodging = false;
@@ -174,9 +174,9 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
-            action(attacker, defender, learner);
+            action(attacker, defender, lowest_ally, learner);
         } else if (current_action == 2) {
-            bonus_action(attacker, defender, learner);
+            bonus_action(attacker, defender, lowest_ally, learner);
         } else if (current_action == 3) {
             move(attacker, defender, learner);
         }
@@ -184,14 +184,14 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
     }
 }
 
-void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
     if (learner != NULL) {
         int attack_state = encode_attack_state(attacker, defender);
         int attack_action = pick_attack_action(learner, attack_state);
         int hp_me_before = attacker->hp;
         int hp_them_before = defender->hp;
 
-        execute_attack_slot_action(attack_action, attacker, defender, learner);
+        execute_attack_slot_action(attack_action, attacker, defender, lowest_ally, learner);
         
         double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
         int next_attack_state = encode_attack_state(attacker, defender);
@@ -241,12 +241,12 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
             attacker->disengaging = true;
         } else if (action == 6) {
             // Cast a spell
-            cast_random_spell(attacker, defender, 1);
+            cast_random_spell(attacker, defender, lowest_ally, 1);
         }
     }
 }
 
-void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
     int valid[NUM_BONUS_ACTIONS];
     int num_valid = 0;
 
@@ -307,14 +307,14 @@ void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defend
         int hp_them_before = defender->hp;
 
         chosen_id = pick_bonus_action(learner, state, valid, num_valid);
-        execute_bonus_action_slot_action(chosen_id, attacker, defender, learner);
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner);
 
         double reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before   - attacker->hp);
         int next_state = encode_bonus_action_state(attacker, defender);
         update_bonus_action_q(learner, state, chosen_id, next_state, reward);
     } else {
         chosen_id = valid[roll(num_valid) - 1];
-        execute_bonus_action_slot_action(chosen_id, attacker, defender, learner);
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner);
     }
 }
 

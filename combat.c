@@ -173,7 +173,7 @@ void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterShe
                 continue;
             }
             defender->has_reaction = false;
-            cast_spell(defender, attacker, &spell);
+            cast_attack_spell(defender, attacker, &spell);
             return;
         }
         }

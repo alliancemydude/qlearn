@@ -53,7 +53,7 @@ bool can_cast_spells(struct CharacterSheet *attacker, int action_type) {
 
 }
 
-void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, int action_type) {
+void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type) {
     int total = count_list_items(attacker->spells);
 
     // Build a list of castable spells
@@ -87,10 +87,67 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     if (!find_spell(castable[pick], &spell)) {
         return;
     }
-    cast_spell(attacker, defender, &spell);
+    if (spell.type == 0) {
+        cast_attack_spell(attacker, defender, &spell);
+    } else if (spell.type == 1) {
+        cast_healing_spell(attacker, lowest_ally, &spell);
+    }
+    
 }
 
-void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
+void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell) {
+    // leveled spells need a slot at their level
+    if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
+        if (verbose_mode) {
+            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+        }
+        return;
+    }
+
+    // calculate distance and available spells
+    int dist = get_distance(attacker, lowest_ally);
+    int effective_range = spell->range;
+    if (spell->range == -1) {
+        effective_range = DEFAULT_MELEE_RANGE;
+    } else if (effective_range == 0) {
+        effective_range = DEFAULT_MAP_SIZE;
+    }
+
+    if (dist > effective_range) {
+        if (verbose_mode) {
+            printf("%s is out of range (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+        }
+        return;
+    }
+
+    // remove a spell slot
+    if (spell->level > 0) {
+        attacker->spell_slots[spell->level]--;
+    }
+
+    if (verbose_mode) {
+        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+    }
+
+    // heal the ally for the amount
+    for (int i = 0; i < spell->healing_die_num; i++) {
+        int die_type = spell->healing_die_type;
+        lowest_ally->hp += roll(die_type);
+    }
+    // prevent healing overflow
+    if (lowest_ally->hp > lowest_ally->max_hp) {
+        lowest_ally->hp = lowest_ally->max_hp;
+    }
+
+    // set concentration
+    if (spell->concentration > 0) {
+        attacker->concentrating = true;
+        attacker->concentration_turns_remaining = spell->concentration;
+        strcpy(attacker->concentrating_on, spell->name);
+    }
+}
+
+void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
     // stop if the defender is dead
     if (defender->hp < 1) {
         return;

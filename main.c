@@ -37,6 +37,28 @@ static struct CharacterSheet *find_first_living_enemy(struct CharacterSheet **co
     return NULL;
 }
 
+static struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, int count, struct CharacterSheet *actor) {
+    // for now, the lowest hp is the caster
+    struct CharacterSheet lowest_hp = *actor;
+
+    // loop through every creature
+    for (int i = 0; i < count; i++) {
+        if (combatants[i]->team != actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        // reset to the lower hp, if found
+        if (combatants[i]->hp < lowest_hp.hp) {
+            lowest_hp = *combatants[i];
+        }
+    }
+
+    // if no allies are found, return null
+    return NULL;
+}
+
 static int check_team_wipeout(struct CharacterSheet **combatants, int count) {
     bool team0_alive = false, team1_alive = false;
     for (int i = 0; i < count; i++) {
@@ -70,10 +92,10 @@ static void tick_concentration(struct CharacterSheet *sheet) {
     }
 }
 
-static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, int learning_team) {
+static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, struct CharacterSheet *lowest_ally, int learning_team) {
     // No learner, random
     if (!q_learning || actor->learner == NULL) {
-        act(choose_random_action(), actor, target, NULL);
+        act(choose_random_action(), actor, target, lowest_ally, NULL);
         return;
     }
 
@@ -90,7 +112,7 @@ static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *targe
         learner->frozen = true;
     } else {
         // not learning& not trained get a random baseline
-        act(choose_random_action(), actor, target, NULL);
+        act(choose_random_action(), actor, target, lowest_ally, NULL);
         return;
     }
 
@@ -203,13 +225,14 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
 
             // change from random to specific targeting later
             struct CharacterSheet *target = find_first_living_enemy(combatants, combatant_count, actor);
+            struct CharacterSheet *lowest_ally = find_lowest_hp_ally(combatants, combatant_count, actor);
             if (target == NULL) {
                 combat_continuing = false;
                 winner = actor->team;
                 break;
             }
 
-            take_turn(actor, target, learning_team);
+            take_turn(actor, target, lowest_ally, learning_team);
 
             // check for team wipeouts
             int wipe = check_team_wipeout(combatants, combatant_count);
