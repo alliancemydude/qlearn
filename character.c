@@ -103,10 +103,14 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->dodging = false;
     sheet->attack_of_opportunity = false;
     sheet->has_reaction = true;
+    sheet->disengaging = false;
 
     // spells
     sheet->concentrating = false;
     sheet->concentration_turns_remaining = 0;
+    if (!read_string_field(file, sheet->concentrating_on, sizeof(sheet->concentrating_on))) {
+        return 0;
+    }
 
     // rogue stuff
     sheet->ally_nearby = true; // change this later

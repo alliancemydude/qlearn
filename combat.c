@@ -6,14 +6,7 @@
 #include "util.h"
 #include "weapon.h"
 #include "spell.h"
-
-static const struct PotionInfo POTIONS[] = {
-    {"potion of healing",          2,  2},
-    {"potion of greater healing",  4,  4},
-    {"potion of superior healing", 8,  8},
-    {"potion of supreme healing", 10, 20},
-    {NULL, 0, 0},
-};
+#include "movement.h"
 
 int attack_ability_modifier(const struct CharacterSheet *attacker, const struct Weapon *w) {
     if (list_contains(w->properties, "finesse")) {
@@ -46,22 +39,70 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     int level = attacker->level;
     int divisor = 2;
     int num_sneak_attacks = (level + divisor - 1) / divisor;
+    int sneak_attack_damage = 0;
     if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) {
         // take no damage if immune to piercing damage
         if (strcmp(defender->immunities, "piercing") == 0) {
-            damage += 0;
+            sneak_attack_damage += 0;
         }
 
         // take damage
         for (int i = 0; i < num_sneak_attacks; i++) {
             // take half damage if resistant
             if (strcmp(defender->resistances, "piercing") == 0) {
+                sneak_attack_damage += (roll(6) / 2);
+            } else {
+                sneak_attack_damage += roll(6);
+            }
+        }
+        damage += sneak_attack_damage;
+        attacker->sneak_attacked_this_turn = true;
+        if (verbose_mode) {
+            printf("Sneak attack hit for %d piercing damage\n", sneak_attack_damage);
+        }
+    }
+
+    // deal divine smite damage
+    if (strcmp(attacker->class, "paladin") == 0 && ((attacker->spell_slots[1] > 0) || (attacker->spell_slots[2] > 0) || (attacker->spell_slots[2] > 0))) {
+        struct Spell spell;
+        int smite_hits = 0;
+
+        if (find_spell("divine smite", &spell)) {
+            // choose the highest spell slot to use
+            if (attacker->spell_slots[3] > 0) {
+                smite_hits = 4;
+                attacker->spell_slots[3]--;
+            } else if (attacker->spell_slots[2]) {
+                smite_hits = 3;
+                attacker->spell_slots[2]--;
+            } else if (attacker->spell_slots[1]) {
+                smite_hits = 2;
+                attacker->spell_slots[1]--;
+            } else {
+                smite_hits = 0;
+            }
+        }
+
+        // take damage
+        for (int i = 0; i < smite_hits; i++) {
+            if (strcmp(defender->resistances, "radiant") == 0) {
+                damage += (roll(8) / 2);
+            } else {
+                damage += roll(8);
+            }
+        }
+    }
+
+    // deal thunderous smite damage
+    if (strcmp(attacker->concentrating_on, "thunderous smite") == 0) {
+        for (int i = 0; i < 2; i++) {
+            // take half damage if resistant
+            if (strcmp(defender->resistances, "thunder") == 0) {
                 damage += (roll(6) / 2);
             } else {
                 damage += roll(6);
             }
         }
-        attacker->sneak_attacked_this_turn = true;
     }
 
     // Nat 20, double die (until changed to house rule)
@@ -101,6 +142,7 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         if (concentration_goal > roll(20) + ability_modifier(defender->constitution)) {
             defender->concentrating = false;
             defender->concentration_turns_remaining = 0;
+            strcpy(attacker->concentrating_on, "none");
             // later add that spell effect on allies also disappears
         }
     }
@@ -204,20 +246,20 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
 
     // miss
     if (attack_roll < defender->ac + defender->ac_bonus) {
-    if (verbose_mode) {
-        const char *off_hand_tag = "";
-        if (off_hand) {
-            off_hand_tag = " (off-hand)";
-        }
+        if (verbose_mode) {
+            const char *off_hand_tag = "";
+            if (off_hand) {
+                off_hand_tag = " (off-hand)";
+            }
 
-        if (defender->ac_bonus > 0) {
-            printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
-        } else {
-            printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
+            if (defender->ac_bonus > 0) {
+                printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
+            } else {
+                printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
+            }
         }
+        return;
     }
-    return;
-}
 
     // deal damage
     int damage = deal_damage(attacker, defender, w, d20, off_hand);
@@ -242,108 +284,4 @@ void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
         return;
     }
     attack_with_weapon(attacker, defender, &w, false);
-}
-
-void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    // Check if character has spells (not yet implemented)
-    bool has_spells = false;
-
-    // Check if the character has items
-    bool has_items = attacker->amount_of_items > 0 && (list_contains(attacker->items, "potion of healing")
-                                                   ||  list_contains(attacker->items, "potion of greater healing")
-                                                   ||  list_contains(attacker->items, "potion of superior healing")
-                                                   ||  list_contains(attacker->items, "potion of supreme healing"));
-
-    // Check for offhand weapons
-    char main_name[MAX_NAME_LEN];
-    first_weapon(attacker->weapons, main_name, sizeof(main_name));
-    char off_name[MAX_NAME_LEN];
-    second_weapon(attacker->weapons, off_name, sizeof(off_name));
-    bool has_offhand = false;
-    bool main_usable = !(main_name[0] == '\0' || strcmp(main_name, "none") == 0);
-    bool off_usable = !(off_name[0] == '\0' || strcmp(off_name, "none") == 0);
-    if (main_usable && off_usable) {
-        struct Weapon main_w;
-        if (find_weapon(main_name, &main_w)) {
-            bool needs_both_hands = list_contains(main_w.properties, "two-handed") || main_w.versatile_die_num > 0;
-            if (!needs_both_hands) {
-                has_offhand = true;
-            }
-        }
-    }
-
-    // Put valid actions in a list
-    char valid[3];
-    int num_valid = 0;
-    if (has_spells) {
-        valid[num_valid++] = 's';
-    }
-    if (has_offhand) {
-        valid[num_valid++] = 'o';
-    }
-    if (has_items) {
-        valid[num_valid++] = 'i';
-    }
-
-    if (num_valid == 0) {
-        if (verbose_mode) {
-            printf("%s has no valid bonus action\n", attacker->name);
-        }
-        return;
-    }
-
-    // Pick from what's allowed
-    char action_to_take = valid[roll(num_valid) - 1];
-
-    // If the action is not valid, stop
-    if (action_to_take == 'n') {
-        return;
-    }
-
-    if (debug_mode) {
-        printf("Trying to take a bonus action\n");
-    }
-    if (action_to_take == 's') {
-        // Cast a spell
-        printf("How did you even get here\n");
-
-    } else if (action_to_take == 'o') {
-        struct Weapon off_w;
-        if (!get_weapon_slot(attacker->weapons, 1, &off_w)) {
-            if (verbose_mode) {
-                printf("%s has no off-hand weapon\n", attacker->name);
-            }
-            return;
-        }
-        attack_with_weapon(attacker, defender, &off_w, true);
-
-    } else if (action_to_take == 'i') {
-        // Use items
-
-        // For now, only health potions
-        const struct PotionInfo *potion = NULL;
-        for (int i = 0; POTIONS[i].name != NULL; i++) {
-            if (list_contains(attacker->items, POTIONS[i].name)) {
-                potion = &POTIONS[i];
-                break;
-            }
-        }
-        if (potion == NULL) {
-            return;
-        }
-
-        int heal = potion->healing_bonus;
-        for (int i = 0; i < potion->healing_die; i++) {
-            heal += roll(4);
-        }
-        attacker->hp += heal;
-
-        // prevent healing overflow
-        if (attacker->hp > attacker->max_hp) {
-            attacker->hp = attacker->max_hp;
-        }
-
-        // remove the item
-        attacker->amount_of_items--;
-    }
 }

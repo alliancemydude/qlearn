@@ -33,7 +33,7 @@ eldritch blast
 0
 1
 120
-2
+3
 10
 force
 1
@@ -64,6 +64,36 @@ guiding bolt
 1
 120
 4
+6
+radiant
+1
+none
+0
+1
+0
+0
+
+guiding bolt ii
+1
+1
+2
+120
+5
+6
+radiant
+1
+none
+0
+1
+0
+0
+
+guiding bolt iii
+1
+1
+3
+120
+6
 6
 radiant
 1

@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <string.h>
 #include "types.h"
 #include "util.h"
 #include "character.h"
@@ -16,7 +17,7 @@ bool debug_mode = false;
 bool eval_debug = false;
 
 bool print_q_data = true; // whether you want learning output printed
-bool print_q_table = false;
+bool print_q_table = true;
 bool q_learning = true; // whether you want q-learning to happen
 bool before_and_after = true; // whether you want to see the results before & after learning
 
@@ -69,95 +70,71 @@ static void tick_concentration(struct CharacterSheet *sheet) {
     }
 }
 
-static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, struct QLearner *l0, struct QLearner *l1, int learning_team, bool t0_trained, bool t1_trained) {
-    // if not q-learning, take random actions
-    if (!q_learning) {
-        act(choose_action(), actor, target, NULL);
+static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, int learning_team) {
+    // No learner, random
+    if (!q_learning || actor->learner == NULL) {
+        act(choose_random_action(), actor, target, NULL);
         return;
     }
 
-    // null learners, random
-    if (l0 == NULL && l1 == NULL) {
-        act(choose_action(), actor, target, NULL);
-        return;
-    }
-
-    struct QLearner *learner = NULL;
+    struct QLearner *learner = actor->learner;
 
     if (learning_team == -1) {
-        // both sides are frozen
-        if (actor->team == 0) {
-            learner = l0;
-        } else {
-            learner = l1;
-        }
+        // evaluate, both teams frozen
         learner->frozen = true;
     } else if (actor->team == learning_team) {
-        // active learner
-        if (actor->team == 0) {
-            learner = l0;
-        } else {
-            learner = l1;
-        }
+        // active learning team
         learner->frozen = false;
-    } else if (actor->team == 0 && t0_trained) {
-        learner = l0;
+    } else if (learner->trained) {
+        // trained previously, not learning this phase = frozen
         learner->frozen = true;
-    } else if (actor->team == 1 && t1_trained) {
-        learner = l1;
-        learner->frozen = true;
+    } else {
+        // not learning& not trained get a random baseline
+        act(choose_random_action(), actor, target, NULL);
+        return;
     }
 
-    // if we have an active learner, have them... do their learning
-    if (learner != NULL) {
-        learner_turn(learner, actor, target);
-    } else {
-        act(choose_action(), actor, target, NULL);
-    }
+    learner_turn(learner, actor, target);
 }
 
-static void advance_phase(int game_index, int train_phase_length, int num_learning_stages, int *learning_team, bool *t0_trained, bool *t1_trained, int *recent_wins, int *recent_games) {
-    // Only act on phase boundaries
+static void advance_phase(int game_index, int train_phase_length, int num_learning_stages, struct CharacterSheet *templates, struct QLearner learners[],
+                          int combatant_count, int *learning_team, int *recent_wins, int *recent_games) {
+    // only operate on phase edges
     if (game_index % train_phase_length != 0) {
         return;
     }
 
+    // two teams per stage
     int current_phase = game_index / train_phase_length;
     int total_training_phases = num_learning_stages * 2;
 
-     if (current_phase > 0 && print_q_data) {
+    if (current_phase > 0) {
         int finished_phase = current_phase - 1;
-        int finished_team = 0;
-        if (finished_phase % 2 == 0) {
-            finished_team = 0;
-         } else {
-            finished_team = 1;
-         }
-        printf("Phase %d (team%d learns) done: learner win rate %.1f%% (%d/%d)\n", finished_phase, finished_team, 100.0 * (*recent_wins) / (*recent_games), *recent_wins, *recent_games);
-        if (finished_team == 1) {
-            printf("\n");
+        int finished_team = finished_phase % 2;
+
+        // Mark this team's learners as trained
+        for (int i = 0; i < combatant_count; i++) {
+            if (templates[i].team == finished_team) {
+                learners[i].trained = true;
+            }
+        }
+
+        if (print_q_data) {
+            printf("Phase %d (team%d learns) done: learner win rate %.1f%% (%d/%d)\n", finished_phase, finished_team, 100.0 * (*recent_wins) / (*recent_games), *recent_wins, *recent_games);
+            if (finished_team == 1) {
+                printf("\n");
+            }
         }
     }
 
-    // Reset logging counters
     *recent_wins = 0;
     *recent_games = 0;
 
-    // Past all training phases, evaluate
     if (current_phase >= total_training_phases) {
         *learning_team = -1;
         return;
     }
 
-    // Set trained flags: a team is trained once its first phase done
-    if (current_phase >= 1) {
-        *t0_trained = true;   // team0 learned in phase 0
-    }
-    if (current_phase >= 2) {
-        *t1_trained = true;   // team1 learned in phase 1
-    }
-
-    // Alternate, even phases team0 learns, odd phases team1 learns
     if (current_phase % 2 == 0) {
         *learning_team = 0;
     } else {
@@ -165,12 +142,20 @@ static void advance_phase(int game_index, int train_phase_length, int num_learni
     }
 }
 
-static int play_one_game(struct CharacterSheet *team0, struct CharacterSheet *team1, struct QLearner *learner0, struct QLearner *learner1, int learning_team, bool team0_trained, bool team1_trained) {
-    // load combatants
+static int play_one_game(struct CharacterSheet templates[], int combatant_count, int learning_team, bool use_learners) {
+    // make a copy of the characters per game
+    struct CharacterSheet working[MAX_COMBATANTS];
     struct CharacterSheet *combatants[MAX_COMBATANTS];
-    int combatant_count = 2;
-    combatants[0] = team0;
-    combatants[1] = team1;
+
+    // assign working
+    for (int i = 0; i < combatant_count; i++) {
+        working[i] = templates[i];
+        if (!use_learners) {
+            // preferences are random for the before matches
+            working[i].learner = NULL;
+        }
+        combatants[i] = &working[i];
+    }
 
     // roll initiative
     for (int i = 0; i < combatant_count; i++) {
@@ -216,6 +201,7 @@ static int play_one_game(struct CharacterSheet *team0, struct CharacterSheet *te
                 continue;
             }
 
+            // change from random to specific targeting later
             struct CharacterSheet *target = find_first_living_enemy(combatants, combatant_count, actor);
             if (target == NULL) {
                 combat_continuing = false;
@@ -223,7 +209,7 @@ static int play_one_game(struct CharacterSheet *team0, struct CharacterSheet *te
                 break;
             }
 
-            take_turn(actor, target, learner0, learner1, learning_team, team0_trained, team1_trained);
+            take_turn(actor, target, learning_team);
 
             // check for team wipeouts
             int wipe = check_team_wipeout(combatants, combatant_count);
@@ -235,52 +221,50 @@ static int play_one_game(struct CharacterSheet *team0, struct CharacterSheet *te
         }
 
         // concentration ticks
-        tick_concentration(team0);
-        tick_concentration(team1);
+        for (int i = 0; i < combatant_count; i++) {
+            tick_concentration(combatants[i]);
+        }
     }
 
     return winner;
 }
 
-static void print_win_summary(const struct CharacterSheet *team0, const struct CharacterSheet *team1, int team0_wins, int team1_wins, int total_games) {
+static void print_win_summary(int team0_wins, int team1_wins, int total_games) {
     float team0_percent = (float)team0_wins / total_games;
     float team1_percent = (float)team1_wins / total_games;
-    printf("Wins percentage for %s: %5.1f%% %d / %d\n", team0->name, team0_percent * 100.0f, team0_wins, total_games);
-    printf("Wins percentage for %s: %5.1f%% %d / %d\n", team1->name, team1_percent * 100.0f, team1_wins, total_games);
+    printf("Team 0 win rate: %5.1f%% %d / %d\n", team0_percent * 100.0f, team0_wins, total_games);
+    printf("Team 1 win rate: %5.1f%% %d / %d\n", team1_percent * 100.0f, team1_wins, total_games);
 }
 
-static void run_show_matches(const struct CharacterSheet *team0_template, const struct CharacterSheet *team1_template, struct QLearner *learner0, struct QLearner *learner1, int num_matches) {
+static void run_show_matches(struct CharacterSheet templates[], int combatant_count, int num_matches, bool use_learners) {
     int team0_wins = 0;
     int team1_wins = 0;
 
-    struct CharacterSheet team0 = *team0_template;
-    struct CharacterSheet team1 = *team1_template;
-
     for (int i = 0; i < num_matches; i++) {
-        struct CharacterSheet team0 = *team0_template;
-        struct CharacterSheet team1 = *team1_template;
+        // learning_team = -1, all frozen (evaluating)
+        int winner = play_one_game(templates, combatant_count, -1, use_learners);
 
-        // both frozen, use trained policies
-        int winner = play_one_game(&team0, &team1, learner0, learner1, -1, true, true);
-
+        // use old format for now, eventually change this
         if (winner == 0) {
             team0_wins++;
         } else {
             team1_wins++;
         }
     }
-    print_win_summary(&team0, &team1, team0_wins, team1_wins, num_matches);
+
+    print_win_summary(team0_wins, team1_wins, num_matches);
 }
 
 static void print_action_order_table(const char *name, const struct QLearner *learner) {
     printf("\n%s action-order Q-table:\n", name);
     printf("                          123   132   213   231   312   321\n");
-    for (int s = 0; s < NUM_STATES; s++) {
-        int my_hp = s / 3;
-        int their_hp = s % 3;
-        printf("state %2d (me=%d them=%d):", s, my_hp, their_hp);
-        for (int a = 0; a < NUM_ACTIONS; a++) {
-            printf(" %5.2f", learner->q_table[s][a]);
+    for (int s = 0; s < NUM_ACTION_ORDER_STATES; s++) {
+        int my_hp = s / 9;
+        int their_hp = (s / 3) % 3;
+        int dist = s % 3;
+        printf("state %2d (me=%d them=%d dist=%d):", s, my_hp, their_hp, dist);
+        for (int a = 0; a < NUM_ACTION_ORDER_CHOICES; a++) {
+            printf(" %5.2f", learner->action_order_q[s][a]);
         }
         printf("\n");
     }
@@ -288,7 +272,7 @@ static void print_action_order_table(const char *name, const struct QLearner *le
 
 static void print_attack_slot_table(const char *name, const struct QLearner *learner) {
     printf("\n%s attack-slot Q-table:\n", name);
-    printf("                               wpn  shove  dash  dodge  spell\n");
+    printf("                               wpn  shove  dash  dodge  spell  disengage\n");
     for (int s = 0; s < NUM_ATTACK_STATES; s++) {
         int my_hp = s / 9;
         int their_hp = (s / 3) % 3;
@@ -296,6 +280,21 @@ static void print_attack_slot_table(const char *name, const struct QLearner *lea
         printf("state %2d (me=%d them=%d dist=%d):", s, my_hp, their_hp, dist);
         for (int a = 0; a < NUM_ATTACK_ACTIONS; a++) {
             printf(" %5.2f", learner->attack_q[s][a]);
+        }
+        printf("\n");
+    }
+}
+
+static void print_bonus_action_table(const char *name, const struct QLearner *learner) {
+    printf("\n%s bonus action Q-table:\n", name);
+    printf("                               off   spell  potion  dis    dash\n");
+    for (int s = 0; s < NUM_BONUS_ACTION_STATES; s++) {
+        int my_hp = s / 9;
+        int their_hp = (s / 3) % 3;
+        int dist = s % 3;
+        printf("state %2d (me=%d them=%d dist=%d):", s, my_hp, their_hp, dist);
+        for (int a = 0; a < NUM_BONUS_ACTIONS; a++) {
+            printf(" %5.2f", learner->bonus_q[s][a]);
         }
         printf("\n");
     }
@@ -315,22 +314,45 @@ static void log_eval_result(int winner, int learning_team, int *recent_wins, int
     }
 }
 
-int main(void) {
-    // seed battles
-    srand(time(NULL));
-    //srand(99);
+void initialize_learner(struct QLearner *l) {
+    initialize_action_order_q_table(l);
+    initialize_attack_q_table(l);
+    initialize_bonus_action_q_table(l);
+    initialize_move_q_table(l);
+    l->frozen = false;
+    l->trained = false;
+}
 
-    // make the character sheets
-    struct CharacterSheet team0_template;
-    struct CharacterSheet team1_template;
-    if (!make_character("spattle", &team0_template)) {
-        return 1;
+int main(void) {
+    // assign random seeds
+    srand(time(NULL));
+
+    // make teams and count variables
+    char *team_0[] = {"spattle", "erie"};
+    char *team_1[] = {"leowarrin", "edward"};
+    int team_0_count = sizeof(team_0) / sizeof(team_0[0]);
+    int team_1_count = sizeof(team_1) / sizeof(team_1[0]);
+
+    // create character sheets of each combatants
+    struct CharacterSheet templates[MAX_COMBATANTS];
+    int template_index = 0;
+
+    // make each character according to their character sheet
+    for (int i = 0; i < team_0_count; i++) {
+        if (!make_character(team_0[i], &templates[template_index])) {
+            return 1;
+        }
+        templates[template_index].team = 0;
+        template_index++;
     }
-    if (!make_character("erie", &team1_template)) {
-        return 1;
+    for (int i = 0; i < team_1_count; i++) {
+        if (!make_character(team_1[i], &templates[template_index])) {
+            return 1;
+        }
+        templates[template_index].team = 1;
+        template_index++;
     }
-    team0_template.team = 0;
-    team1_template.team = 1;
+    int combatant_count = template_index;
 
     // load weapons and spells
     if (!load_all_weapons("weapons.txt")) {
@@ -341,62 +363,61 @@ int main(void) {
     }
 
     // print character sheets
-    print_character_sheet(&team0_template);
-    printf("\n");
-    print_character_sheet(&team1_template);
+    if (verbose_mode) {
+        for (int i = 0; i < combatant_count; i++) {
+            print_character_sheet(&templates[i]);
+            printf("\n");
+        }
+    }
 
-    // game amount
+    // q-learning parameters (dude this is important)
     int num_learning_stages = 6;
     int train_phase_length = 100000;
     int eval_phase_length = 10000;
-    int before_after_game_amount = 10000; // amount of games before/after training
+    int before_after_game_amount = 10000;
     int total_games = num_learning_stages * 2 * train_phase_length + eval_phase_length;
 
-    // create the q-learning table
-    struct QLearner learner0;
-    struct QLearner learner1;
+    // create a q-table for each combatant
+    struct QLearner learners[MAX_COMBATANTS];
     if (q_learning) {
-        initialize_q_table(&learner0);
-        initialize_attack_q_table(&learner0);
-        initialize_move_q_table(&learner0);
-        initialize_q_table(&learner1);
-        initialize_attack_q_table(&learner1);
-        initialize_move_q_table(&learner1);
+    for (int i = 0; i < combatant_count; i++) {
+        if (load_learner(&learners[i], templates[i].name)) {
+            printf("Loaded Q-tables for %s (trained=%d)\n", templates[i].name, learners[i].trained);
+        } else {
+            printf("No saved Q-tables for %s, making a new one\n", templates[i].name);
+            initialize_learner(&learners[i]);
+        }
+        templates[i].learner = &learners[i];
     }
-    
-    // track all important variables
+}
+
+    // track wins and game amounts
     int team0_wins = 0;
     int team1_wins = 0;
     int recent_games = 0;
     int recent_wins = 0;
-    bool team0_trained = false;
-    bool team1_trained = false;
     int learning_team = 0;
 
-    // play warm-up games to see untrained skill
+    // play the before matches to show team growth
     printf("\n");
     if (before_and_after) {
         if (!q_learning) {
             printf("Turn on q_learning to enable before and after\n");
         } else {
-            // play some "before" matches to see average results
-            run_show_matches(&team0_template, &team1_template, NULL, NULL, before_after_game_amount);
+            run_show_matches(templates, combatant_count, before_after_game_amount, false);
         }
     }
     printf("\n");
 
-    // do games and learning
+    // the training loop
     for (int game_index = 0; game_index < total_games; game_index++) {
-        advance_phase(game_index, train_phase_length, num_learning_stages, &learning_team, &team0_trained, &team1_trained, &recent_wins, &recent_games);
+        advance_phase(game_index, train_phase_length, num_learning_stages, templates, learners, combatant_count, &learning_team, &recent_wins, &recent_games);
 
-        struct CharacterSheet team0 = team0_template;
-        struct CharacterSheet team1 = team1_template;
-
-        int winner = play_one_game(&team0, &team1, &learner0, &learner1, learning_team, team0_trained, team1_trained);
+        int winner = play_one_game(templates, combatant_count, learning_team, true);
 
         if (winner == 0) {
             team0_wins++;
-        } else {
+        } else if (winner == 1) {
             team1_wins++;
         }
 
@@ -405,29 +426,33 @@ int main(void) {
         }
     }
 
+    // show team win rates
     if (q_learning && print_q_data && recent_games > 0) {
-        printf("Eval done: %s win rate %.1f%% (%d/%d)\n", team0_template.name, 100.0 * recent_wins / recent_games, recent_wins, recent_games);
-        printf("Eval done: %s win rate %.1f%% (%d/%d)\n", team1_template.name, 100.0 * (recent_games - recent_wins) / recent_games, (recent_games - recent_wins), recent_games);
+        printf("Eval done: Team 0 win rate %.1f%% (%d/%d)\n", 100.0 * recent_wins / recent_games, recent_wins, recent_games);
+        printf("Eval done: Team 1 win rate %.1f%% (%d/%d)\n", 100.0 * (recent_games - recent_wins) / recent_games, recent_games - recent_wins, recent_games);
         printf("\n");
     }
 
     if (q_learning) {
-        // show refined games
         if (before_and_after) {
-            run_show_matches(&team0_template, &team1_template, &learner0, &learner1, before_after_game_amount);
+            // show the end matches
+            run_show_matches(templates, combatant_count, before_after_game_amount, true);
         }
-
-        // show table
         if (print_q_table) {
-            print_action_order_table("Player", &learner0);
-            print_action_order_table("NPC", &learner1);
-            print_attack_slot_table("Player", &learner0);
-            print_attack_slot_table("NPC", &learner1);
+            // per-character q-tables
+            for (int i = 0; i < combatant_count; i++) {
+                // skip nulls
+                if (!learners[i].trained) {
+                    continue;
+                }
+                print_action_order_table(templates[i].name, &learners[i]);
+                print_attack_slot_table(templates[i].name, &learners[i]);
+                print_bonus_action_table(templates[i].name, &learners[i]);
+            }
         }
-
     } else {
-        // deliver the summary for regular matches
-        print_win_summary(&team0_template, &team1_template, team0_wins, team1_wins, total_games);
+        // if not q-learning, simply print the win summary
+        print_win_summary(team0_wins, team1_wins, total_games);
     }
 
     return 0;

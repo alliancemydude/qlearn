@@ -10,9 +10,13 @@
 #include "combat.h"
 #include "movement.h"
 #include "spell.h"
+#include "weapon.h"
 
-void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender);
+void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
+void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
 void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
-int choose_action();
+void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
+void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
+int choose_random_action();
 
 #endif

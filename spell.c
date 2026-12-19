@@ -20,7 +20,7 @@ int find_spell(const char *name, struct Spell *out) {
     return 0;
 }
 
-void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+bool can_cast_spells(struct CharacterSheet *attacker, int action_type) {
     int total = count_list_items(attacker->spells);
 
     // Build a list of castable spells
@@ -36,7 +36,40 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         }
 
         // Cantrips are always castable, leveled spells need a slot at their level.
-        if (spell.level == 0 || attacker->spell_slots[spell.level] > 0) {
+        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.type == action_type) {
+            safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
+            castable_count++;
+        }
+    }
+
+    if (castable_count == 0) {
+        if (verbose_mode) {
+            printf("%s has no castable spells\n", attacker->name);
+        }
+        return false;
+    }
+
+    return true;
+
+}
+
+void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, int action_type) {
+    int total = count_list_items(attacker->spells);
+
+    // Build a list of castable spells
+    char castable[MAX_SPELLS][MAX_NAME_LEN];
+    int castable_count = 0;
+
+    for (int i = 0; i < total; i++) {
+        char spell_name[MAX_NAME_LEN];
+        get_list_item(attacker->spells, i, spell_name, sizeof(spell_name));
+        struct Spell spell;
+        if (!find_spell(spell_name, &spell)) {
+            continue;
+        }
+
+        // Cantrips are always castable, leveled spells need a slot at their level.
+        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.type == action_type) {
             safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
             castable_count++;
         }
@@ -162,6 +195,7 @@ void cast_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender
     if (spell->concentration > 0) {
         attacker->concentrating = true;
         attacker->concentration_turns_remaining = spell->concentration;
+        strcpy(attacker->concentrating_on, spell->name);
     }
 
     defender->hp -= damage;

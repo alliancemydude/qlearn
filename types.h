@@ -3,33 +3,48 @@
 
 #include <stdbool.h>
 
-#define MAX_WEAPONS 32
+// array placeholders
 #define MAX_NAME_LEN 50
 #define MAX_LIST_LEN 256
 #define READ_BUFFER_SIZE 1024
 
+// combat
 #define MAX_COMBATANTS 8
+#define MAX_WEAPONS 32
 
 #define DEFAULT_MELEE_RANGE 5
 
+// map
 #define DEFAULT_MAP_SIZE 120
 
+// q-learning parameters
 #define EPSILON 0.1
 #define ALPHA 0.1
 #define GAMMA 0.95
 
+// spells
 #define SPELL_ATTACK 1
 #define SPELL_HEALING 2
 #define SPELL_BUFF 3
 #define MAX_SPELLS 32
 
-#define NUM_STATES 9
-#define NUM_ATTACK_STATES 27
-#define NUM_ATTACK_ACTIONS 5 // weapon, shove, dash, dodge, spell
-#define NUM_ACTIONS 6
+// action order states & choices
+#define NUM_ACTION_ORDER_STATES 27 // my hp (3) * their hp (3) * distance (3)
+#define NUM_ACTION_ORDER_CHOICES 6 // 123, 132, etc.
 
-#define NUM_MOVE_STATES 27
-#define NUM_MOVE_ACTIONS 2
+// attack states & actions
+#define NUM_ATTACK_STATES 27 // my hp (3) * their hp (3) * distance (3)
+#define NUM_ATTACK_ACTIONS 6 // weapon, shove, dash, dodge, spell, disengage
+
+// bonus states & actions
+#define NUM_BONUS_ACTION_STATES 54 // my hp (3) * their hp (3) * distance (3) * disengaging (2)
+#define NUM_BONUS_ACTIONS 5 // spell, off-hand, potion, disengage, dash
+
+// move states & actions
+#define NUM_MOVE_STATES 27  // my hp (3) * their hp (3) * distance (3)
+#define NUM_MOVE_ACTIONS 2 // move towards or away
+
+struct QLearner;
 
 struct CharacterSheet {
     char name[MAX_NAME_LEN];
@@ -66,9 +81,15 @@ struct CharacterSheet {
     bool dodging;
     bool attack_of_opportunity;
     bool has_reaction;
+    bool disengaging;
+
+    // learning
+    struct QLearner *learner;
+    int learner_index;
 
     // spells
     bool concentrating;
+    char concentrating_on[MAX_LIST_LEN];
     int concentration_turns_remaining;
 
     // rogue stuff

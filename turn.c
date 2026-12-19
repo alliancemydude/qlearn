@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdbool.h>
+#include <string.h>
 #include "turn.h"
 #include "util.h"
 #include "types.h"
@@ -7,8 +8,17 @@
 #include "combat.h"
 #include "movement.h"
 #include "spell.h"
+#include "weapon.h"
 
-void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+static const struct PotionInfo POTIONS[] = {
+    {"potion of healing",          2,  2},
+    {"potion of greater healing",  4,  4},
+    {"potion of superior healing", 8,  8},
+    {"potion of supreme healing", 10, 20},
+    {NULL, 0, 0},
+};
+
+void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
     if (action_id == 0) {
         // weapon attack
         for (int a = 0; a < attacker->attacks_per_turn; a++) {
@@ -27,7 +37,7 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         }
     } else if (action_id == 2) {
         // dash
-        move(attacker, defender);
+        move(attacker, defender, learner);
         if (defender->attack_of_opportunity && defender->has_reaction) {
             attack(defender, attacker);
             defender->has_reaction = false;
@@ -38,7 +48,106 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         attacker->dodging = true;
     } else if (action_id == 4) {
         // spell
-        cast_random_spell(attacker, defender);
+        cast_random_spell(attacker, defender, 1);
+    } else if (action_id == 5) {
+        // disengage
+        attacker->disengaging = true;
+    }
+}
+
+void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+    if (action_id == 0) {
+        // off-hand attack
+
+        // check if off-hand attacks are valid
+        char main_name[MAX_NAME_LEN];
+        first_weapon(attacker->weapons, main_name, sizeof(main_name));
+        char off_name[MAX_NAME_LEN];
+        second_weapon(attacker->weapons, off_name, sizeof(off_name));
+        bool has_offhand = false;
+        bool main_usable = !(main_name[0] == '\0' || strcmp(main_name, "none") == 0);
+        bool off_usable = !(off_name[0] == '\0' || strcmp(off_name, "none") == 0);
+        if (main_usable && off_usable) {
+            struct Weapon main_w;
+            if (find_weapon(main_name, &main_w)) {
+                bool needs_both_hands = list_contains(main_w.properties, "two-handed") || main_w.versatile_die_num > 0;
+                if (!needs_both_hands) {
+                    has_offhand = true;
+                }
+            }
+        }
+
+        // attack
+        if (!has_offhand) {
+            if (verbose_mode) {
+                printf("%s has no off-hand weapon\n", attacker->name);
+            }
+            return;
+        }
+
+        struct Weapon off_w;
+        if (!get_weapon_slot(attacker->weapons, 1, &off_w)) {
+            return;
+        }
+        attack_with_weapon(attacker, defender, &off_w, true);
+    } else if (action_id == 1) {
+        // cast a spell
+        bool has_spells = can_cast_spells(attacker, 2);
+
+        if (!has_spells) {
+            if (verbose_mode) {
+                printf("%s has no bonus action spells\n", attacker->name);
+            }
+            return;
+        }
+        cast_random_spell(attacker, defender, 2);
+    } else if (action_id == 2) {
+        // drink a potion
+
+        // check if valid
+        bool has_items = attacker->amount_of_items > 0 && (list_contains(attacker->items, "potion of healing")
+                                                    ||  list_contains(attacker->items, "potion of greater healing")
+                                                    ||  list_contains(attacker->items, "potion of superior healing")
+                                                    ||  list_contains(attacker->items, "potion of supreme healing"));
+
+        if (!has_items) {
+            if (verbose_mode) {
+                printf("%s has no potions to drink\n", attacker->name);
+            }
+            return;
+        }
+
+        const struct PotionInfo *potion = NULL;
+            for (int i = 0; POTIONS[i].name != NULL; i++) {
+                if (list_contains(attacker->items, POTIONS[i].name)) {
+                    potion = &POTIONS[i];
+                    break;
+                }
+            }
+            if (potion == NULL) {
+                return;
+            }
+
+            int heal = potion->healing_bonus;
+            for (int i = 0; i < potion->healing_die; i++) {
+                heal += roll(4);
+            }
+            attacker->hp += heal;
+
+            // prevent healing overflow
+            if (attacker->hp > attacker->max_hp) {
+                attacker->hp = attacker->max_hp;
+            }
+
+            // remove the item
+            attacker->amount_of_items--;
+
+    } else if (action_id == 3) {
+        // disengage
+        attacker->disengaging = true;
+    } else if (action_id == 4) {
+        // dash
+        move(attacker, defender, learner);
     }
 }
 
@@ -48,8 +157,11 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
     attacker->dodging = false;
     attacker->has_reaction = true;
     attacker->sneak_attacked_this_turn = false;
+    attacker->disengaging = false;
 
+    // check for cunning action
     int digit = 100;
+
     for (int i = 0; i < 3; i++) {
         // check if the defender is still alive
         if (defender->hp < 1) {
@@ -58,113 +170,155 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         if (attacker->hp < 1) {
             break;
         }
+
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
-            if (learner != NULL) {
-                int attack_state = encode_attack_state(attacker, defender);
-                int attack_action = pick_attack_action(learner, attack_state);
-                int hp_me_before = attacker->hp;
-                int hp_them_before = defender->hp;
-
-                execute_attack_slot_action(attack_action, attacker, defender);
-                
-                double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
-                int next_attack_state = encode_attack_state(attacker, defender);
-
-                update_attack_q(learner, attack_state, attack_action, next_attack_state, attack_reward);
-
-            } else {
-                int action = roll(5);
-
-                if (action == 1) {
-                    // Weapon attack
-                    for (int a = 0; a < attacker->attacks_per_turn; a++) {
-                        attack(attacker, defender);
-                    }
-
-                } else if (action == 2) {
-                    // Shove
-                    int attacker_roll = ability_modifier(attacker->strength) + roll(20);
-                    int defender_stat = ability_modifier(defender->strength);
-                    if (ability_modifier(defender->dexterity) > defender_stat) {
-                        defender_stat = ability_modifier(defender->dexterity);
-                    }
-                    int defender_roll = defender_stat + roll(20);
-
-                    if (attacker_roll > defender_roll) {
-                        // Successful shove, pushed 5 feet and knocked prone
-                        // push will be for later
-                        defender->prone = true;
-                    }
-
-                    
-                } else if (action == 3) {
-                    // Dash
-                    move(attacker, defender);
-                    if (defender->attack_of_opportunity && defender->has_reaction) {
-                        attack(defender, attacker);
-                        defender->has_reaction = false;
-                        defender->attack_of_opportunity = false;
-                    }
-                } else if (action == 4) {
-                    // Dodge
-                    attacker->dodging = true;
-                } else if (action == 5) {
-                    // Cast a spell
-                    cast_random_spell(attacker, defender);
-                }
-            }
-            
+            action(attacker, defender, learner);
         } else if (current_action == 2) {
-            // bonus action
-            bonus_action(attacker, defender);
+            bonus_action(attacker, defender, learner);
         } else if (current_action == 3) {
-            // move
-            if (learner != NULL) {
-                int move_state = encode_move_state(attacker, defender);
-                int move_action = pick_move_action(learner, move_state);
-                int hp_me_before = attacker->hp;
-                int hp_them_before = defender->hp;
-                
-                if (move_action == 0) {
-                    move_toward(attacker, defender);
-                } else {
-                    move_away(attacker, defender);
-                }
-                
-                // OA check
-                if (defender->attack_of_opportunity && defender->has_reaction) {
-                    attack(defender, attacker);
-                    defender->has_reaction = false;
-                }
-                defender->attack_of_opportunity = false;
-                
-                double move_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
-                int next_move_state = encode_move_state(attacker, defender);
-                update_move_q(learner, move_state, move_action, next_move_state, move_reward);
-            } else {
-                // random path
-                int actionorder = roll(2);
-                if (actionorder == 1) move_toward(attacker, defender);
-                else move_away(attacker, defender);
-
-                // OA check 
-                if (defender->attack_of_opportunity && defender->has_reaction) {
-                    attack(defender, attacker);
-                    defender->has_reaction = false;
-                }
-                defender->attack_of_opportunity = false;
-            }
+            move(attacker, defender, learner);
         }
         digit /= 10;
-
-
     }
 }
 
-int choose_action(void) {
-    // For now, always random. Later, connect this to a learning model
+void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+    if (learner != NULL) {
+        int attack_state = encode_attack_state(attacker, defender);
+        int attack_action = pick_attack_action(learner, attack_state);
+        int hp_me_before = attacker->hp;
+        int hp_them_before = defender->hp;
+
+        execute_attack_slot_action(attack_action, attacker, defender, learner);
+        
+        double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
+        int next_attack_state = encode_attack_state(attacker, defender);
+
+        update_attack_q(learner, attack_state, attack_action, next_attack_state, attack_reward);
+
+    } else {
+        int available_action_count = 5;
+        if (can_cast_spells(attacker, 1)) {
+            available_action_count = 6;
+        }
+        int action = roll(available_action_count);
+
+        if (action == 1) {
+            // Weapon attack
+            for (int a = 0; a < attacker->attacks_per_turn; a++) {
+                attack(attacker, defender);
+            }
+
+        } else if (action == 2) {
+            // Shove
+            int attacker_roll = ability_modifier(attacker->strength) + roll(20);
+            int defender_stat = ability_modifier(defender->strength);
+            if (ability_modifier(defender->dexterity) > defender_stat) {
+                defender_stat = ability_modifier(defender->dexterity);
+            }
+            int defender_roll = defender_stat + roll(20);
+
+            if (attacker_roll > defender_roll) {
+                // Successful shove, pushed 5 feet and knocked prone
+                // push will be for later
+                defender->prone = true;
+            }
+        } else if (action == 3) {
+            // Dash
+            move(attacker, defender, learner);
+            if (defender->attack_of_opportunity && defender->has_reaction) {
+                attack(defender, attacker);
+                defender->has_reaction = false;
+                defender->attack_of_opportunity = false;
+            }
+        } else if (action == 4) {
+            // Dodge
+            attacker->dodging = true;
+        } else if (action == 5) {
+            //disengage
+            attacker->disengaging = true;
+        } else if (action == 6) {
+            // Cast a spell
+            cast_random_spell(attacker, defender, 1);
+        }
+    }
+}
+
+void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+    int valid[NUM_BONUS_ACTIONS];
+    int num_valid = 0;
+
+    // 0 — off-hand attack available
+    char main_name[MAX_NAME_LEN];
+    first_weapon(attacker->weapons, main_name, sizeof(main_name));
+    char off_name[MAX_NAME_LEN];
+    second_weapon(attacker->weapons, off_name, sizeof(off_name));
+    bool main_usable = !(main_name[0] == '\0' || strcmp(main_name, "none") == 0);
+    bool off_usable  = !(off_name[0]  == '\0' || strcmp(off_name,  "none") == 0);
+    bool has_offhand = false;
+    if (main_usable && off_usable) {
+        struct Weapon main_w;
+        if (find_weapon(main_name, &main_w)) {
+            bool needs_both_hands = list_contains(main_w.properties, "two-handed") || main_w.versatile_die_num > 0;
+            if (!needs_both_hands) {
+                has_offhand = true;
+            }
+        }
+    }
+    if (has_offhand) {
+        valid[num_valid++] = 0;
+    }
+
+    // 1 — bonus-action spell available
+    if (can_cast_spells(attacker, 2)) {
+        valid[num_valid++] = 1;
+    }
+
+    // 2 — potion available
+    bool has_items = attacker->amount_of_items > 0 &&
+                     (list_contains(attacker->items, "potion of healing")
+                   || list_contains(attacker->items, "potion of greater healing")
+                   || list_contains(attacker->items, "potion of superior healing")
+                   || list_contains(attacker->items, "potion of supreme healing"));
+    if (has_items) {
+        valid[num_valid++] = 2;
+    }
+
+    // 3, 4 — cunning actions
+    if (strcmp(attacker->class, "rogue") == 0) {
+        valid[num_valid++] = 3; // disengage
+        valid[num_valid++] = 4; // dash
+    }
+
+    if (num_valid == 0) {
+        if (verbose_mode) {
+            printf("%s has no valid bonus action\n", attacker->name);
+        }
+        return;
+    }
+
+    // Pick an action from the valid list
+    int chosen_id;
+    if (learner != NULL) {
+        int state = encode_bonus_action_state(attacker, defender);
+        int hp_me_before = attacker->hp;
+        int hp_them_before = defender->hp;
+
+        chosen_id = pick_bonus_action(learner, state, valid, num_valid);
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, learner);
+
+        double reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before   - attacker->hp);
+        int next_state = encode_bonus_action_state(attacker, defender);
+        update_bonus_action_q(learner, state, chosen_id, next_state, reward);
+    } else {
+        chosen_id = valid[roll(num_valid) - 1];
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, learner);
+    }
+}
+
+int choose_random_action(void) {
     // 1 = attack, 2 = bonus action, 3 = move
     return ACTION_ORDERS[roll(6) - 1];
 }
