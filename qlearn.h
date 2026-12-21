@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include "types.h"
+#include "spell.h"
 
 // NO POINTERS. this struct is serialized with fwrite
 struct QLearner {
@@ -34,7 +35,7 @@ int encode_action_order_state(const struct CharacterSheet *me, const struct Char
 int encode_attack_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
 int encode_bonus_action_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
 int encode_move_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
-int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *target);
+int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *lowest_ally, struct CharacterSheet *target, struct CharacterSheet **combatants, int count);
 int hp_bucket(const struct CharacterSheet *character);
 int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b);
 

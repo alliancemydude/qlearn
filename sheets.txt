@@ -114,7 +114,7 @@ spell
 none
 none
 longsword
-guiding bolt ii, guiding bolt iii, divine smite
+guiding bolt ii, guiding bolt iii, fire bolt
 0, 4, 3, 3, 0, 0, 0, 0, 0, 0
 none
 

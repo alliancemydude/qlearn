@@ -9,7 +9,7 @@
 #define READ_BUFFER_SIZE 1024
 
 // combat
-#define MAX_COMBATANTS 8
+#define MAX_COMBATANTS 20
 #define MAX_WEAPONS 32
 
 #define DEFAULT_MELEE_RANGE 5
@@ -29,20 +29,20 @@
 #define MAX_SPELLS 32
 
 // action order states & choices
-#define NUM_ACTION_ORDER_STATES 27 // my hp (3) * their hp (3) * distance (3)
+#define NUM_ACTION_ORDER_STATES (3 * 3 * 3 * 2) // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
 #define NUM_ACTION_ORDER_CHOICES 6 // 123, 132, etc.
 
 // attack states & actions
-#define NUM_ATTACK_STATES 27 // my hp (3) * their hp (3) * distance (3)
+#define NUM_ATTACK_STATES (3 * 3 * 3 * 2) // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
 #define NUM_ATTACK_ACTIONS 6 // weapon, shove, dash, dodge, spell, disengage
 
 // bonus states & actions
-#define NUM_BONUS_ACTION_STATES 54 // my hp (3) * their hp (3) * distance (3) * disengaging (2)
-#define NUM_BONUS_ACTIONS 5 // spell, off-hand, potion, disengage, dash
+#define NUM_BONUS_ACTION_STATES (3 * 3 * 3 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (3) * disengaging (2) * enemy_prone(2) * can_cast_spells(2)
+#define NUM_BONUS_ACTIONS 5 // spell, off-hand, potion, (disengage, dash)
 
 // move states & actions
-#define NUM_MOVE_STATES 27  // my hp (3) * their hp (3) * distance (3)
-#define NUM_MOVE_ACTIONS 2 // move towards or away
+#define NUM_MOVE_STATES (3 * 3 * 3 * 2)  // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
+#define NUM_MOVE_ACTIONS 4 // move towards, move away, move to lowest hp ally, stay put
 
 struct QLearner;
 
@@ -56,6 +56,7 @@ struct CharacterSheet {
     int ac_bonus;
     int proficiency_bonus;
     int movement_speed;
+    int current_movement_speed;
     int attacks_per_turn;
     int amount_of_items;
     char spellcasting_ability[MAX_NAME_LEN];
@@ -79,9 +80,9 @@ struct CharacterSheet {
     bool restrained;
     bool stunned;
     bool dodging;
-    bool attack_of_opportunity;
     bool has_reaction;
     bool disengaging;
+    bool within_melee;
 
     // learning
     struct QLearner *learner;

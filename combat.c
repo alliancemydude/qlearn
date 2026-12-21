@@ -41,15 +41,12 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     int num_sneak_attacks = (level + divisor - 1) / divisor;
     int sneak_attack_damage = 0;
     if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) {
-        // take no damage if immune to piercing damage
-        if (strcmp(defender->immunities, "piercing") == 0) {
-            sneak_attack_damage += 0;
-        }
-
-        // take damage
         for (int i = 0; i < num_sneak_attacks; i++) {
-            // take half damage if resistant
-            if (strcmp(defender->resistances, "piercing") == 0) {
+            // take no damage if immune
+            if (strcmp(defender->immunities, "piercing") == 0) {
+                sneak_attack_damage += 0;
+            } else if (strcmp(defender->resistances, "piercing") == 0) {
+                // take half damage if resistant
                 sneak_attack_damage += (roll(6) / 2);
             } else {
                 sneak_attack_damage += roll(6);
@@ -58,51 +55,64 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         damage += sneak_attack_damage;
         attacker->sneak_attacked_this_turn = true;
         if (verbose_mode) {
-            printf("Sneak attack hit for %d piercing damage\n", sneak_attack_damage);
+            printf("     %s's attack hit %s for %d piercing damage\n", attacker->name, defender->name, sneak_attack_damage);
         }
     }
 
     // deal divine smite damage
-    if (strcmp(attacker->class, "paladin") == 0 && ((attacker->spell_slots[1] > 0) || (attacker->spell_slots[2] > 0) || (attacker->spell_slots[2] > 0))) {
-        struct Spell spell;
-        int smite_hits = 0;
+    if (strcmp(attacker->class, "paladin") == 0 && ((attacker->spell_slots[1] > 0) || (attacker->spell_slots[2] > 0) || (attacker->spell_slots[3] > 0))) {
+        int divine_smite_hits = 0;
+        int divine_smite_damage = 0;
 
-        if (find_spell("divine smite", &spell)) {
-            // choose the highest spell slot to use
-            if (attacker->spell_slots[3] > 0) {
-                smite_hits = 4;
-                attacker->spell_slots[3]--;
-            } else if (attacker->spell_slots[2]) {
-                smite_hits = 3;
-                attacker->spell_slots[2]--;
-            } else if (attacker->spell_slots[1]) {
-                smite_hits = 2;
-                attacker->spell_slots[1]--;
-            } else {
-                smite_hits = 0;
-            }
+        // choose the highest spell slot to use
+        if (attacker->spell_slots[3] > 0) {
+            divine_smite_hits = 4;
+            attacker->spell_slots[3]--;
+        } else if (attacker->spell_slots[2]) {
+            divine_smite_hits = 3;
+            attacker->spell_slots[2]--;
+        } else if (attacker->spell_slots[1]) {
+            divine_smite_hits = 2;
+            attacker->spell_slots[1]--;
+        } else {
+            divine_smite_hits = 0;
         }
 
         // take damage
-        for (int i = 0; i < smite_hits; i++) {
-            if (strcmp(defender->resistances, "radiant") == 0) {
-                damage += (roll(8) / 2);
+        for (int i = 0; i < divine_smite_hits; i++) {
+            if (strcmp(defender->immunities, "radiant") == 0) {
+                divine_smite_damage += 0;
+            } else if (strcmp(defender->resistances, "radiant") == 0) {
+                divine_smite_damage += (roll(8) / 2);
             } else {
-                damage += roll(8);
+                divine_smite_damage += roll(8);
             }
         }
+
+        if (verbose_mode) {
+            printf("     %s's divine smite hit %s for %d radiant damage\n", attacker->name, defender->name, divine_smite_damage);
+        }
+        damage += divine_smite_damage;
     }
 
     // deal thunderous smite damage
     if (strcmp(attacker->concentrating_on, "thunderous smite") == 0) {
+        int thunderous_smite_damage = 0;
         for (int i = 0; i < 2; i++) {
-            // take half damage if resistant
+            if (strcmp(defender->immunities, "thunder") == 0) {
+                thunderous_smite_damage += 0;
+            }
             if (strcmp(defender->resistances, "thunder") == 0) {
-                damage += (roll(6) / 2);
+                thunderous_smite_damage += (roll(6) / 2);
             } else {
-                damage += roll(6);
+                thunderous_smite_damage += roll(6);
             }
         }
+
+        if (verbose_mode) {
+            printf("     %s's thunderous smite hit %s for %d thunder damage\n", attacker->name, defender->name, thunderous_smite_damage);
+        }
+        damage += thunderous_smite_damage;
     }
 
     // Nat 20, double die (until changed to house rule)
@@ -142,8 +152,11 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         if (concentration_goal > roll(20) + ability_modifier(defender->constitution)) {
             defender->concentrating = false;
             defender->concentration_turns_remaining = 0;
-            strcpy(attacker->concentrating_on, "none");
+            strcpy(defender->concentrating_on, "none");
             // later add that spell effect on allies also disappears
+            if (verbose_mode) {
+                printf("Concentration on %s is broken!\n", defender->name);
+            }
         }
     }
 
@@ -181,12 +194,23 @@ void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterShe
 }
 
 void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand) {
+    if (verbose_mode) {
+        if (strcmp(attacker->name, defender->name) == 0) {
+            printf("WARNING: WEAPON ATTACK AT SELF\n");
+        }
+    }
+
     // stop if the defender is dead
     if (defender->hp < 1) {
         return;
     }
 
     int dist = get_distance(attacker, defender);
+
+    // handle opportunity attacks (range is ignored)
+    if (defender->within_melee == true && get_distance(attacker, defender) > DEFAULT_MELEE_RANGE) {
+        dist = DEFAULT_MELEE_RANGE;
+    }
 
     // check if the attack is ranged
     bool is_ranged = (w->distance_range > 0) && (dist > w->melee_range);
@@ -198,7 +222,7 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
 
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("%s is out of range (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            printf("ACTION: %s cannot make a weapon attack (out of range)\n", attacker->name);
         }
         return;
     }
@@ -253,9 +277,9 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
             }
 
             if (defender->ac_bonus > 0) {
-                printf("%s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
+                printf("ACTION: %s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
             } else {
-                printf("%s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
+                printf("ACTION: %s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
             }
         }
         return;
@@ -269,7 +293,7 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         if (off_hand) {
             off_hand_tag = " (off-hand)";
         }
-        printf("%s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
+        printf("ACTION: %s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
             damage, w->damage_type, attack_roll, defender->ac, defender->name, defender->hp);
     }
 }

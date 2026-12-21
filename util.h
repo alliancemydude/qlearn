@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "types.h"
+#include "movement.h"
 
 extern bool verbose_mode;
 extern bool debug_mode;
@@ -24,7 +25,12 @@ int sign(int n);
 int roll(int dice);
 int ability_modifier(int score);
 int spellcasting_modifier(const struct CharacterSheet *sheet);
+
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b);
+struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
+struct CharacterSheet *find_lowest_hp_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
+struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
+
 int count_list_items(const char *list);
 int get_list_item(const char *list, int n, char *out, size_t out_size);
 

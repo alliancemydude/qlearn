@@ -1,169 +1,293 @@
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include "movement.h"
 #include "util.h"
 #include "types.h"
 #include "qlearn.h"
 #include "combat.h"
 
-void clamp_position(struct CharacterSheet *attacker) {
-    if (attacker->x > DEFAULT_MAP_SIZE) {
-        attacker->x = DEFAULT_MAP_SIZE;
+void clamp_position(struct CharacterSheet *actor) {
+    if (actor->x > DEFAULT_MAP_SIZE) {
+        actor->x = DEFAULT_MAP_SIZE;
     }
-    if (attacker->x < 0) {
-        attacker->x = 0;
+    if (actor->x < 0) {
+        actor->x = 0;
     }
-    if (attacker->y > DEFAULT_MAP_SIZE) {
-        attacker->y = DEFAULT_MAP_SIZE;
+    if (actor->y > DEFAULT_MAP_SIZE) {
+        actor->y = DEFAULT_MAP_SIZE;
     }
-    if (attacker->y < 0) {
-        attacker->y = 0;
+    if (actor->y < 0) {
+        actor->y = 0;
     }
 }
 
-void move_toward(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    int remaining = attacker->movement_speed;
+void move_toward(struct CharacterSheet *actor, struct CharacterSheet *defender, struct CharacterSheet **combatants, int count) {
+    int starting_x = actor->x;
+    int starting_y = actor->y;
 
-    while (remaining > 0) {
-        int dist = get_distance(attacker, defender);
-        if (dist <= DEFAULT_MELEE_RANGE) {
-            break;
+    // get enemies adjacent at the start
+    struct CharacterSheet *adjacent_start[MAX_COMBATANTS];
+    int adjacent_count = 0;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i]->team == actor->team) {
+            continue;
         }
-
-        int dx = defender->x - attacker->x;
-        int dy = defender->y - attacker->y;
-        int abs_dx = abs(dx);
-        int abs_dy = abs(dy);
-
-        // always take the largest gap
-        if (abs_dx >= abs_dy && dx != 0) {
-            attacker->x = attacker->x + sign(dx);
-        } else if (dy != 0) {
-            attacker->y = attacker->y + sign(dy);
-        } else if (dx != 0) {
-            attacker->x = attacker->x + sign(dx);
-        } else {
-            break;
+        if (combatants[i]->hp < 1) {
+            continue;
         }
-
-        remaining--;
+        if (get_distance(actor, combatants[i]) <= DEFAULT_MELEE_RANGE) {
+            adjacent_start[adjacent_count++] = combatants[i];
+        }
     }
 
-    clamp_position(attacker);
+    while (actor->current_movement_speed > 0) {
+        int dist = get_distance(actor, defender);
+        if (dist <= DEFAULT_MELEE_RANGE) break;
+        
+        int dx = defender->x - actor->x;
+        int dy = defender->y - actor->y;
+        
+        if (dx != 0) actor->x += sign(dx);
+        if (dy != 0) actor->y += sign(dy);
+        
+        actor->current_movement_speed--;
+    }
+    int ending_x = actor->x;
+    int ending_y = actor->y;
+
+    // check for opportunity attacks
+    for (int i = 0; i < adjacent_count; i++) {
+        struct CharacterSheet *enemy = adjacent_start[i];
+        if (enemy->hp < 1) {
+            continue;
+        }
+        if (!enemy->has_reaction) {
+            continue;
+        }
+        if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
+            actor->x = starting_x;
+            actor->y = starting_y;
+            attack(enemy, actor);
+            actor->x = ending_x;
+            actor->y = ending_y;
+            enemy->has_reaction = false;
+        }
+    }
+
+    if (verbose_mode) {
+        printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
+    }
+    clamp_position(actor);
 }
 
-void move_away(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
-    int remaining = attacker->movement_speed;
-    int smallest_distance_between = get_distance(attacker, defender);
-    bool within_five_feet = false;
-    if (smallest_distance_between <= 5) {
-        within_five_feet = true;
+void move_away(struct CharacterSheet *actor, struct CharacterSheet *defender, struct CharacterSheet **combatants, int count) {
+    int starting_x = actor->x;
+    int starting_y = actor->y;
+
+    // get enemies adjacent at the start
+    struct CharacterSheet *adjacent_start[MAX_COMBATANTS];
+    int adjacent_count = 0;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i]->team == actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (get_distance(actor, combatants[i]) <= DEFAULT_MELEE_RANGE) {
+            adjacent_start[adjacent_count++] = combatants[i];
+        }
     }
 
     // loop for doing each step one by one
-    while (remaining > 0) {
-        int dx = attacker->x - defender->x;
-        int dy = attacker->y - defender->y;
+    while (actor->current_movement_speed > 0) {
+        int dx = actor->x - defender->x;
+        int dy = actor->y - defender->y;
 
-        int old_x = attacker->x;
-        int old_y = attacker->y;
+        int old_x = actor->x;
+        int old_y = actor->y;
 
         if (dx == 0 && dy == 0) {
             // on the same square as the enemy, randomly pick a direction
             int dir = roll(4);
             if (dir == 1) {
-                attacker->x = attacker->x + 1;
+                actor->x = actor->x + 1;
             } else if (dir == 2) {
-                attacker->x = attacker->x - 1;
+                actor->x = actor->x - 1;
             } else if (dir == 3) {
-                attacker->y = attacker->y + 1;
+                actor->y = actor->y + 1;
             } else {
-                attacker->y = attacker->y - 1;
+                actor->y = actor->y - 1;
             }
         } else {
             // otherwise, move opposite the enemy
             int abs_dx = abs(dx);
             int abs_dy = abs(dy);
             if (abs_dx >= abs_dy && dx != 0) {
-                attacker->x = attacker->x + sign(dx);
+                actor->x = actor->x + sign(dx);
             } else if (dy != 0) {
-                attacker->y = attacker->y + sign(dy);
+                actor->y = actor->y + sign(dy);
             } else if (dx != 0) {
-                attacker->x = attacker->x + sign(dx);
+                actor->x = actor->x + sign(dx);
             }
         }
 
-        clamp_position(attacker);
-
         // if we can't move, stop trying
-        if (attacker->x == old_x && attacker->y == old_y) {
+        if (actor->x == old_x && actor->y == old_y) {
             break;
         }
 
-        remaining--;
+        actor->current_movement_speed--;
+    }
+    int ending_x = actor->x;
+    int ending_y = actor->y;
 
-        // update the closest range if reached
-        int current_distance_between = get_distance(attacker, defender);
-        if (current_distance_between <= 5) {
-            // mark if within 5 feet
-            smallest_distance_between = current_distance_between;
-            within_five_feet = true;
-        } else if (current_distance_between > 5 && within_five_feet && !attacker->disengaging) {
-            // if this creature leaves melee range, they can be hit with an opportunity attack
-            defender->attack_of_opportunity = true;
+    // check for opportunity attacks
+    for (int i = 0; i < adjacent_count; i++) {
+        struct CharacterSheet *enemy = adjacent_start[i];
+        if (enemy->hp < 1) {
+            continue;
+        }
+        if (!enemy->has_reaction) {
+            continue;
+        }
+        if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
+            actor->x = starting_x;
+            actor->y = starting_y;
+            attack(enemy, actor);
+            actor->x = ending_x;
+            actor->y = ending_y;
+            enemy->has_reaction = false;
         }
     }
+
+    if (verbose_mode) {
+        printf("MOVEMENT: %s moves away from %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
+    }
+
+    clamp_position(actor);
 }
 
-void move(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner) {
+void move_to_ally(struct CharacterSheet **combatants, int count, struct CharacterSheet *actor) {
+    int starting_x = actor->x;
+    int starting_y = actor->y;
+    struct CharacterSheet *lowest_hp_ally = find_lowest_hp_ally(combatants, count, actor);
+
+    // get enemies adjacent at the start
+    struct CharacterSheet *adjacent_start[MAX_COMBATANTS];
+    int adjacent_count = 0;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i]->team == actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (get_distance(actor, combatants[i]) <= DEFAULT_MELEE_RANGE) {
+            adjacent_start[adjacent_count++] = combatants[i];
+        }
+    }
+    
+    // only move if the lowest ally is not yourself
+    if (lowest_hp_ally != actor) {
+        while (actor->current_movement_speed > 0) {
+            int dist = get_distance(actor, lowest_hp_ally);
+            if (dist <= DEFAULT_MELEE_RANGE) break;
+            
+            int dx = lowest_hp_ally->x - actor->x;
+            int dy = lowest_hp_ally->y - actor->y;
+            
+            if (dx != 0) actor->x += sign(dx);
+            if (dy != 0) actor->y += sign(dy);
+            
+            actor->current_movement_speed--;
+        }
+    }
+
+    int ending_x = actor->x;
+    int ending_y = actor->y;
+
+    // check for opportunity attacks
+    for (int i = 0; i < adjacent_count; i++) {
+        struct CharacterSheet *enemy = adjacent_start[i];
+        if (enemy->hp < 1) {
+            continue;
+        }
+        if (!enemy->has_reaction) {
+            continue;
+        }
+        if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
+            actor->x = starting_x;
+            actor->y = starting_y;
+            attack(enemy, actor);
+            actor->x = ending_x;
+            actor->y = ending_y;
+            enemy->has_reaction = false;
+        }
+    }
+
+    if (verbose_mode && lowest_hp_ally != actor) {
+        printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, lowest_hp_ally->name, starting_x, starting_y, ending_x, ending_y);
+    } else if (verbose_mode && lowest_hp_ally == actor) {
+        printf("MOVEMENT: %s does not move at [%d,%d]\n", actor->name, ending_x, ending_y);
+    }
+
+    clamp_position(actor);
+}
+
+void stay_put(struct CharacterSheet *actor) {
+    actor->x = actor->x;
+    actor->y = actor->y;
+}
+
+void move(struct CharacterSheet *actor, struct CharacterSheet *defender, struct QLearner *learner, struct CharacterSheet **combatants, int count) {
     if (learner != NULL) {
-        int move_state = encode_move_state(attacker, defender);
+        int move_state = encode_move_state(actor, defender);
         int move_action = pick_move_action(learner, move_state);
-        int hp_me_before = attacker->hp;
+        int hp_me_before = actor->hp;
         int hp_them_before = defender->hp;
+        int dist_before = get_distance(actor, defender);
         
         // pick move toward or away
         if (move_action == 0) {
-            move_toward(attacker, defender);
-        } else {
-            move_away(attacker, defender);
+            move_toward(actor, defender, combatants, count);
+        } else if (move_action == 1) {
+            move_away(actor, defender, combatants, count);
+        } else if (move_action == 2) {
+            move_to_ally(combatants, count, actor);
+        } else if (move_action == 3) {
+            stay_put(actor);
         }
-        
-        // opportunity attack check
-        if (defender->attack_of_opportunity && defender->has_reaction) {
-            attack(defender, attacker);
-            defender->has_reaction = false;
-        }
-        defender->attack_of_opportunity = false;
+
+        int dist_after = get_distance(actor, defender);
 
         // check overlaps
-        if (in_hitbox(attacker, defender)) {
-            resolve_overlaps(attacker, defender);
-            clamp_position(attacker);
+        if (in_hitbox(actor, defender)) {
+            resolve_overlaps(actor, defender);
+            clamp_position(actor);
         }
         
-        double move_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
-        int next_move_state = encode_move_state(attacker, defender);
+        double move_reward = (double)(dist_before - dist_after) / 10.0 + (double)(hp_them_before - defender->hp) - (double)(hp_me_before - actor->hp);
+        int next_move_state = encode_move_state(actor, defender);
         update_move_q(learner, move_state, move_action, next_move_state, move_reward);
     } else {
         // pick move toward or away
-        int actionorder = roll(2);
-        if (actionorder == 1) {
-            move_toward(attacker, defender);
-        } else {
-            move_away(attacker, defender);
+        int move_type = roll(4);
+        if (move_type == 1) {
+            move_toward(actor, defender, combatants, count);
+        } else if (move_type == 2) {
+            move_away(actor, defender, combatants, count);
+        } else if (move_type == 3) {
+            move_to_ally(combatants, count, actor);
+        } else if (move_type == 4) {
+            stay_put(actor);
         }
-
-        // opportunity attack check 
-        if (defender->attack_of_opportunity && defender->has_reaction) {
-            attack(defender, attacker);
-            defender->has_reaction = false;
-        }
-        defender->attack_of_opportunity = false;
 
         // check overlaps
-        if (in_hitbox(attacker, defender)) {
-            resolve_overlaps(attacker, defender);
-            clamp_position(attacker);
+        if (in_hitbox(actor, defender)) {
+            resolve_overlaps(actor, defender);
+            clamp_position(actor);
         }
     }
 }

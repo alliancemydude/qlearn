@@ -1,8 +1,9 @@
 #include "util.h"
+#include "combat.h"
+#include "movement.h"
 #include <stdlib.h>
 #include <string.h>
-
-
+#include <stdio.h>
 
 int safe_copy(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
@@ -204,6 +205,67 @@ int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b)
         return abs_dx;
     }
     return abs_dy;
+}
+
+struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor) {
+    struct CharacterSheet *nearest = NULL;
+    int closest_distance = 1000000;
+
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i]->team == actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        // update closest value
+        if (nearest == NULL || get_distance(actor, combatants[i]) < closest_distance) {
+            nearest = combatants[i];
+            closest_distance = get_distance(actor, combatants[i]);
+        }
+    }
+    return nearest;
+}
+
+struct CharacterSheet *find_lowest_hp_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor) {
+    struct CharacterSheet *lowest = NULL;
+    int lowest_hp = 1000000;
+
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i]->team == actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        // update lowest hp values
+        if (lowest == NULL || combatants[i]->hp < lowest_hp) {
+            lowest = combatants[i];
+            lowest_hp = combatants[i]->hp;
+        }
+    }
+    return lowest;
+}
+
+struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor) {
+    struct CharacterSheet *lowest = NULL;
+    int lowest_hp = 1000000;
+
+    // loop through every creature
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i]->team != actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        // reset to the lower hp, if found
+        if (lowest == NULL || combatants[i]->hp < lowest_hp) {
+            lowest = combatants[i];
+            lowest_hp = combatants[i]->hp;
+        }
+    }
+    return lowest;
 }
 
 int count_list_items(const char *list) {

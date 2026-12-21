@@ -4,11 +4,12 @@
 #include "util.h"
 #include "types.h"
 #include "qlearn.h"
+#include "turn.h"
 
 const int ACTION_ORDERS[6] = {123, 132, 213, 231, 312, 321};
 
 // forward declaration
-void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct QLearner *learner);
+void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner, struct CharacterSheet **combatants, int count);
 
 int save_learner(const struct QLearner *l, const char *character_name) {
     // struct size must match expected size (no funny business)
@@ -245,43 +246,94 @@ void update_move_q(struct QLearner *l, int state, int action, int next_state, do
 }
 
 int encode_action_order_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
-    // calculate the state to be encoded in a cell based on hp
+    // calculate the state to be encoded in a cell
     int my_hp = hp_bucket(me);
     int their_hp = hp_bucket(them);
     int dist = dist_bucket(me, them);
-    return my_hp * 9 + their_hp * 3 + dist;
+    int enemy_prone = 0;
+    if (them->prone) {
+        enemy_prone = 1;
+    } else {
+        enemy_prone = 0;
+    }
+    int state = my_hp;
+    state = state * 3 + their_hp;
+    state = state * 3 + dist;
+    state = state * 2 + enemy_prone;
+    return state;
 }
 
 int encode_attack_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
-    // calculate the state to be encoded in a cell based on hp and distance
+    // calculate the state to be encoded in a cell
     int my_hp = hp_bucket(me);
     int their_hp = hp_bucket(them);
     int dist = dist_bucket(me, them);
-    return my_hp * 9 + their_hp * 3 + dist;
+    int enemy_prone = 0;
+    if (them->prone) {
+        enemy_prone = 1;
+    } else {
+        enemy_prone = 0;
+    }
+    int state = my_hp;
+    state = state * 3 + their_hp;
+    state = state * 3 + dist;
+    state = state * 2 + enemy_prone;
+    return state;
 }
 
 int encode_bonus_action_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
+    // calculate the state to be encoded in a cell
     int my_hp = hp_bucket(me);
     int their_hp = hp_bucket(them);
     int dist = dist_bucket(me, them);
+    int enemy_prone = 0;
+    if (them->prone) {
+        enemy_prone = 1;
+    } else {
+        enemy_prone = 0;
+    }
+
     int dis = 0;
     if (me->disengaging) {
         dis = 1;
     } else {
         dis = 0;
     }
-    return my_hp * 18 + their_hp * 6 + dist * 2 + dis;
+
+    int able_to_cast_spells = 0;
+    if (can_cast_spells(me, 2)) {
+        able_to_cast_spells = 1;
+    }
+
+
+    int state = my_hp;
+    state = state * 3 + their_hp;
+    state = state * 3 + dist;
+    state = state * 2 + enemy_prone;
+    state = state * 2 + dis;
+    state = state * 2 + able_to_cast_spells;
+    return state;
 }
 
 int encode_move_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
-    // calculate the state to be encoded in a cell based on hp and distance
+    // calculate the state to be encoded in a cell
     int my_hp = hp_bucket(me);
     int their_hp = hp_bucket(them);
     int dist = dist_bucket(me, them);
-    return my_hp * 9 + their_hp * 3 + dist;
+    int enemy_prone = 0;
+    if (them->prone) {
+        enemy_prone = 1;
+    } else {
+        enemy_prone = 0;
+    }
+    int state = my_hp;
+    state = state * 3 + their_hp;
+    state = state * 3 + dist;
+    state = state * 2 + enemy_prone;
+    return state;
 }
 
-int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *target) {
+int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *lowest_ally, struct CharacterSheet *target, struct CharacterSheet **combatants, int count) {
     int state = encode_action_order_state(actor, target);
     int action_index = pick_action_order(l, state);
 
@@ -289,7 +341,7 @@ int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct Charac
     int hp_before_them = target->hp;
 
     int actionorder = ACTION_ORDERS[action_index];
-    act(actionorder, actor, target, l);
+    act(actionorder, actor, target, lowest_ally, l, combatants, count);
 
     double reward = (double)(hp_before_them - target->hp) - (double)(hp_before_me - actor->hp);
 

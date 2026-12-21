@@ -20,37 +20,22 @@ int find_spell(const char *name, struct Spell *out) {
     return 0;
 }
 
-bool can_cast_spells(struct CharacterSheet *attacker, int action_type) {
+bool can_cast_spells(const struct CharacterSheet *attacker, int casting_time) {
     int total = count_list_items(attacker->spells);
-
-    // Build a list of castable spells
-    char castable[MAX_SPELLS][MAX_NAME_LEN];
     int castable_count = 0;
 
     for (int i = 0; i < total; i++) {
         char spell_name[MAX_NAME_LEN];
         get_list_item(attacker->spells, i, spell_name, sizeof(spell_name));
         struct Spell spell;
-        if (!find_spell(spell_name, &spell)) {
-            continue;
-        }
+        if (!find_spell(spell_name, &spell)) continue;
 
-        // Cantrips are always castable, leveled spells need a slot at their level.
-        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.type == action_type) {
-            safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
+        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0)
+            && spell.casting_time == casting_time) {
             castable_count++;
         }
     }
-
-    if (castable_count == 0) {
-        if (verbose_mode) {
-            printf("%s has no castable spells\n", attacker->name);
-        }
-        return false;
-    }
-
-    return true;
-
+    return castable_count > 0;
 }
 
 void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type) {
@@ -60,6 +45,7 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     char castable[MAX_SPELLS][MAX_NAME_LEN];
     int castable_count = 0;
 
+    // find available spells
     for (int i = 0; i < total; i++) {
         char spell_name[MAX_NAME_LEN];
         get_list_item(attacker->spells, i, spell_name, sizeof(spell_name));
@@ -69,7 +55,7 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         }
 
         // Cantrips are always castable, leveled spells need a slot at their level.
-        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.type == action_type) {
+        if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.casting_time == action_type) {
             safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
             castable_count++;
         }
@@ -77,7 +63,13 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 
     if (castable_count == 0) {
         if (verbose_mode) {
-            printf("%s has no castable spells\n", attacker->name);
+            if (action_type == 1) {
+                printf("%s has no castable action spells (in cast_random_spell)\n", attacker->name);
+            } else if (action_type == 2) {
+                printf("%s has no castable bonus action spells (in cast_random_spell)\n", attacker->name);
+            } else {
+                printf("Somehow action_type is not valid for a spell\n");
+            }
         }
         return;
     }
@@ -87,11 +79,12 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     if (!find_spell(castable[pick], &spell)) {
         return;
     }
-    if (spell.type == 0) {
+    if (spell.type == SPELL_ATTACK) {
         cast_attack_spell(attacker, defender, &spell);
-    } else if (spell.type == 1) {
+    } else if (spell.type == SPELL_HEALING) {
         cast_healing_spell(attacker, lowest_ally, &spell);
     }
+    // add buff spells later
     
 }
 
@@ -115,7 +108,7 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
 
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("%s is out of range (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            printf("%s is out of range of a healing spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
         }
         return;
     }
@@ -134,6 +127,7 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
         int die_type = spell->healing_die_type;
         lowest_ally->hp += roll(die_type);
     }
+    lowest_ally->hp += spell->healing_bonus;
     // prevent healing overflow
     if (lowest_ally->hp > lowest_ally->max_hp) {
         lowest_ally->hp = lowest_ally->max_hp;
@@ -148,6 +142,11 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
 }
 
 void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
+    if (verbose_mode) {
+        if (strcmp(attacker->name, defender->name) == 0) {
+            printf("WARNING: CASTING SPELL AT SELF\n");
+        }
+    }
     // stop if the defender is dead
     if (defender->hp < 1) {
         return;
@@ -172,7 +171,7 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("%s is out of range (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            printf("%s is out of range of an attack spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
         }
         return;
     }
@@ -183,7 +182,7 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     }
 
     if (verbose_mode) {
-        printf("%s casts %s at %s\n", attacker->name, spell->name, defender->name);
+        printf("ACTION: %s casts %s at %s\n", attacker->name, spell->name, defender->name);
     }
 
     int spell_mod = spellcasting_modifier(attacker);

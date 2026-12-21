@@ -18,7 +18,8 @@ static const struct PotionInfo POTIONS[] = {
     {NULL, 0, 0},
 };
 
-void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
+void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, 
+    struct QLearner *learner, struct CharacterSheet **combatants, int count) {
     if (action_id == 0) {
         // weapon attack
         for (int a = 0; a < attacker->attacks_per_turn; a++) {
@@ -34,28 +35,37 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         int defender_roll = roll(20) + defender_stat;
         if (attacker_roll > defender_roll) {
             defender->prone = true;
+            if (verbose_mode) {
+                printf("ACTION: %s shoved %s\n", attacker->name, defender->name);
+            }
+        } else {
+            if (verbose_mode) {
+                printf("ACTION: %s failed to shove %s\n", attacker->name, defender->name);
+            }
         }
     } else if (action_id == 2) {
         // dash
-        move(attacker, defender, learner);
-        if (defender->attack_of_opportunity && defender->has_reaction) {
-            attack(defender, attacker);
-            defender->has_reaction = false;
-            defender->attack_of_opportunity = false;
-        }
+        move(attacker, defender, learner, combatants, count);
     } else if (action_id == 3) {
         // dodge
         attacker->dodging = true;
+        if (verbose_mode) {
+            printf("ACTION: %s is dodging\n", attacker->name);
+        }
     } else if (action_id == 4) {
         // spell
         cast_random_spell(attacker, defender, lowest_ally, 1);
     } else if (action_id == 5) {
         // disengage
         attacker->disengaging = true;
+        if (verbose_mode) {
+            printf("ACTION: %s is disengaging\n", attacker->name);
+        }
     }
 }
 
-void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
+void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, 
+    struct QLearner *learner, struct CharacterSheet **combatants, int count) {
     if (action_id == 0) {
         // off-hand attack
 
@@ -145,19 +155,32 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
     } else if (action_id == 3) {
         // disengage
         attacker->disengaging = true;
+        if (verbose_mode) {
+            printf("BONUS ACTION: %s is disengaging\n", attacker->name);
+        }
     } else if (action_id == 4) {
         // dash
-        move(attacker, defender, learner);
+        move(attacker, defender, learner, combatants, count);
     }
 }
 
-void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
+void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
+    struct CharacterSheet **combatants, int count) {
     // Reset effects
-    attacker->prone = false;
+
     attacker->dodging = false;
     attacker->has_reaction = true;
     attacker->sneak_attacked_this_turn = false;
     attacker->disengaging = false;
+    attacker->has_reaction = true;
+    if (attacker->prone) {
+        // getting up takes half movement speed
+        attacker->current_movement_speed = attacker->movement_speed / 2;
+    } else {
+        // attacker is not prone, movement speed stays the same
+        attacker->current_movement_speed = attacker->movement_speed;
+    }
+    attacker->prone = false;
 
     // check for cunning action
     int digit = 100;
@@ -174,24 +197,25 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         int current_action = (actionorder / digit) % 10;
 
         if (current_action == 1) {
-            action(attacker, defender, lowest_ally, learner);
+            action(attacker, defender, lowest_ally, learner, combatants, count);
         } else if (current_action == 2) {
-            bonus_action(attacker, defender, lowest_ally, learner);
+            bonus_action(attacker, defender, lowest_ally, learner, combatants, count);
         } else if (current_action == 3) {
-            move(attacker, defender, learner);
+            move(attacker, defender, learner, combatants, count);
         }
         digit /= 10;
     }
 }
 
-void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
+void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
+    struct CharacterSheet **combatants, int count) {
     if (learner != NULL) {
         int attack_state = encode_attack_state(attacker, defender);
         int attack_action = pick_attack_action(learner, attack_state);
         int hp_me_before = attacker->hp;
         int hp_them_before = defender->hp;
 
-        execute_attack_slot_action(attack_action, attacker, defender, lowest_ally, learner);
+        execute_attack_slot_action(attack_action, attacker, defender, lowest_ally, learner, combatants, count);
         
         double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
         int next_attack_state = encode_attack_state(attacker, defender);
@@ -224,21 +248,29 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
                 // Successful shove, pushed 5 feet and knocked prone
                 // push will be for later
                 defender->prone = true;
+                if (verbose_mode) {
+                    printf("ACTION: %s shoved %s\n", attacker->name, defender->name);
+                }
+            } else {
+                if (verbose_mode) {
+                    printf("ACTION: %s failed to shove %s\n", attacker->name, defender->name);
+                }
             }
         } else if (action == 3) {
             // Dash
-            move(attacker, defender, learner);
-            if (defender->attack_of_opportunity && defender->has_reaction) {
-                attack(defender, attacker);
-                defender->has_reaction = false;
-                defender->attack_of_opportunity = false;
-            }
+            move(attacker, defender, learner, combatants, count);
         } else if (action == 4) {
             // Dodge
             attacker->dodging = true;
+            if (verbose_mode) {
+                printf("ACTION: %s is dodging\n", attacker->name);
+            }
         } else if (action == 5) {
             //disengage
             attacker->disengaging = true;
+            if (verbose_mode) {
+                printf("ACTION: %s is disengaging\n", attacker->name);
+            }
         } else if (action == 6) {
             // Cast a spell
             cast_random_spell(attacker, defender, lowest_ally, 1);
@@ -246,7 +278,8 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
     }
 }
 
-void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner) {
+void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
+    struct CharacterSheet **combatants, int count) {
     int valid[NUM_BONUS_ACTIONS];
     int num_valid = 0;
 
@@ -294,7 +327,7 @@ void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defend
 
     if (num_valid == 0) {
         if (verbose_mode) {
-            printf("%s has no valid bonus action\n", attacker->name);
+            printf("BONUS ACTION: %s has no valid bonus action\n", attacker->name);
         }
         return;
     }
@@ -307,18 +340,17 @@ void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defend
         int hp_them_before = defender->hp;
 
         chosen_id = pick_bonus_action(learner, state, valid, num_valid);
-        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner);
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner, combatants, count);
 
-        double reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before   - attacker->hp);
+        double reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
         int next_state = encode_bonus_action_state(attacker, defender);
         update_bonus_action_q(learner, state, chosen_id, next_state, reward);
     } else {
         chosen_id = valid[roll(num_valid) - 1];
-        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner);
+        execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner, combatants, count);
     }
 }
 
 int choose_random_action(void) {
-    // 1 = attack, 2 = bonus action, 3 = move
-    return ACTION_ORDERS[roll(6) - 1];
+    return ACTION_ORDERS[roll(NUM_ACTION_ORDER_CHOICES) - 1];
 }

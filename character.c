@@ -43,6 +43,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     if (!read_int_field(file, &sheet->movement_speed)) {
         return 0;
     }
+    sheet->current_movement_speed = sheet->movement_speed;
 
     // attacks per turn
     if (!read_int_field(file, &sheet->attacks_per_turn)) {
@@ -101,9 +102,9 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->restrained = false;
     sheet->stunned = false;
     sheet->dodging = false;
-    sheet->attack_of_opportunity = false;
     sheet->has_reaction = true;
     sheet->disengaging = false;
+    sheet->within_melee = false;
 
     // spells
     sheet->concentrating = false;
