@@ -207,6 +207,41 @@ int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b)
     return abs_dy;
 }
 
+struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count, int action) {
+    struct CharacterSheet *enemies[MAX_COMBATANTS];
+    int enemy_count = 0;
+
+    // Collect living enemies only
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i]->team != actor->team &&
+            combatants[i]->hp > 0) {
+            enemies[enemy_count++] = combatants[i];
+        }
+    }
+
+    if (enemy_count == 0) {
+        return NULL;
+    }
+
+    // Sort by HP, matching encode_target_state()
+    for (int i = 0; i < enemy_count - 1; i++) {
+        for (int j = 0; j < enemy_count - 1 - i; j++) {
+            if (enemies[j]->hp > enemies[j + 1]->hp) {
+                struct CharacterSheet *temp = enemies[j];
+                enemies[j] = enemies[j + 1];
+                enemies[j + 1] = temp;
+            }
+        }
+    }
+
+    // Clamp action if fewer enemies remain
+    if (action >= enemy_count) {
+        action = enemy_count - 1;
+    }
+
+    return enemies[action];
+}
+
 struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor) {
     struct CharacterSheet *nearest = NULL;
     int closest_distance = 1000000;
@@ -257,6 +292,9 @@ struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, i
             continue;
         }
         if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (combatants[i] == actor) {
             continue;
         }
         // reset to the lower hp, if found

@@ -50,18 +50,18 @@ leowarrin
 11
 rogue
 70
-16
+15
 4
-40
+60
 1
 0
 none
+8
+18
 12
-16
-14
-10
-10
-10
+11
+15
+13
 spell
 none
 none
@@ -114,9 +114,57 @@ spell
 none
 none
 longsword
-guiding bolt ii, guiding bolt iii, fire bolt
+fire bolt
 0, 4, 3, 3, 0, 0, 0, 0, 0, 0
 none
+
+izalius
+11
+rogue
+80
+17
+4
+30
+1
+0
+none
+8
+20
+14
+10
+14
+12
+spell
+none
+force
+rapier, shortsword
+none
+0
+none
+
+yu-hoo
+11
+sorcerer
+90
+15
+4
+30
+1
+0
+charisma
+8
+14
+16
+10
+12
+19
+none
+none
+none
+quarterstaff
+fire bolt, acid splash, chromatic orb, magic missile, scorching ray
+0, 4, 3, 3, 3, 2, 1, 0, 0, 0
+item, item, item
 
 dummy
 0

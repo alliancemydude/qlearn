@@ -68,7 +68,7 @@ void move_toward(struct CharacterSheet *actor, struct CharacterSheet *defender, 
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
-            attack(enemy, actor);
+            attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
             enemy->has_reaction = false;
@@ -78,6 +78,7 @@ void move_toward(struct CharacterSheet *actor, struct CharacterSheet *defender, 
     if (verbose_mode) {
         printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
     }
+
     clamp_position(actor);
 }
 
@@ -155,7 +156,7 @@ void move_away(struct CharacterSheet *actor, struct CharacterSheet *defender, st
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
-            attack(enemy, actor);
+            attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
             enemy->has_reaction = false;
@@ -173,6 +174,13 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
     int starting_x = actor->x;
     int starting_y = actor->y;
     struct CharacterSheet *lowest_hp_ally = find_lowest_hp_ally(combatants, count, actor);
+
+    if (lowest_hp_ally == NULL) {
+        if (verbose_mode) {
+            printf("MOVEMENT: %s has no ally to move toward\n", actor->name);
+        }
+        return;
+    }
 
     // get enemies adjacent at the start
     struct CharacterSheet *adjacent_start[MAX_COMBATANTS];
@@ -203,6 +211,7 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
             
             actor->current_movement_speed--;
         }
+    } else {
     }
 
     int ending_x = actor->x;
@@ -220,14 +229,14 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
-            attack(enemy, actor);
+            attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
             enemy->has_reaction = false;
         }
     }
 
-    if (verbose_mode && lowest_hp_ally != actor) {
+    if (verbose_mode) {
         printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, lowest_hp_ally->name, starting_x, starting_y, ending_x, ending_y);
     } else if (verbose_mode && lowest_hp_ally == actor) {
         printf("MOVEMENT: %s does not move at [%d,%d]\n", actor->name, ending_x, ending_y);
@@ -242,21 +251,51 @@ void stay_put(struct CharacterSheet *actor) {
 }
 
 void move(struct CharacterSheet *actor, struct CharacterSheet *defender, struct QLearner *learner, struct CharacterSheet **combatants, int count) {
+    // check if this creature has any remaining allies
+    bool has_other_ally = false;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == actor) {
+            continue;
+        }
+        if (combatants[i]->team != actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        has_other_ally = true;
+        break;
+    }
+
+    // Build valid list
+    int valid[NUM_MOVE_ACTIONS];
+    int num_valid = 0;
+    valid[num_valid++] = 0; // toward, always available
+    valid[num_valid++] = 1; // away, always available
+    if (has_other_ally) {
+        valid[num_valid++] = 2;  // ally, only if there's another ally
+    }
+    valid[num_valid++] = 3;   // stay, always available
+
     if (learner != NULL) {
         int move_state = encode_move_state(actor, defender);
-        int move_action = pick_move_action(learner, move_state);
+        int move_action = pick_move_action(learner, move_state, valid, num_valid);
         int hp_me_before = actor->hp;
         int hp_them_before = defender->hp;
         int dist_before = get_distance(actor, defender);
         
         // pick move toward or away
         if (move_action == 0) {
+            actor->num_go_to_enemy++;
             move_toward(actor, defender, combatants, count);
         } else if (move_action == 1) {
+            actor->num_go_away_from_enemy++;
             move_away(actor, defender, combatants, count);
         } else if (move_action == 2) {
+            actor->num_go_to_ally++;
             move_to_ally(combatants, count, actor);
         } else if (move_action == 3) {
+            actor->num_stay_put++;
             stay_put(actor);
         }
 
@@ -273,14 +312,18 @@ void move(struct CharacterSheet *actor, struct CharacterSheet *defender, struct 
         update_move_q(learner, move_state, move_action, next_move_state, move_reward);
     } else {
         // pick move toward or away
-        int move_type = roll(4);
-        if (move_type == 1) {
+        int move_type = valid[roll(num_valid) - 1];
+        if (move_type == 0) {
+            actor->num_go_to_enemy++;
             move_toward(actor, defender, combatants, count);
-        } else if (move_type == 2) {
+        } else if (move_type == 1) {
+            actor->num_go_away_from_enemy++;
             move_away(actor, defender, combatants, count);
-        } else if (move_type == 3) {
+        } else if (move_type == 2) {
+            actor->num_go_to_ally++;
             move_to_ally(combatants, count, actor);
-        } else if (move_type == 4) {
+        } else if (move_type == 3) {
+            actor->num_stay_put++;
             stay_put(actor);
         }
 

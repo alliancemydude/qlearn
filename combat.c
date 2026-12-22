@@ -17,7 +17,7 @@ int attack_ability_modifier(const struct CharacterSheet *attacker, const struct 
     return ability_modifier(attacker->strength);
 }
 
-int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand) {
+int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand, int count, struct CharacterSheet **combatants) {
     // Roll damage
     int damage = 0;
     if (!off_hand) {
@@ -161,12 +161,12 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     }
 
     // check for reactions
-    check_reaction_damaged(attacker, defender);
+    check_reaction_damaged(attacker, defender, count, combatants);
 
     return damage;
 }
 
-void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants) {
     if (!defender->has_reaction) {
         return;
     }
@@ -186,14 +186,14 @@ void check_reaction_damaged(struct CharacterSheet *attacker, struct CharacterShe
                 continue;
             }
             defender->has_reaction = false;
-            cast_attack_spell(defender, attacker, &spell);
+            cast_attack_spell(defender, attacker, &spell, count, combatants);
             return;
         }
         }
     }
 }
 
-void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand) {
+void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, bool off_hand, int count, struct CharacterSheet **combatants) {
     if (verbose_mode) {
         if (strcmp(attacker->name, defender->name) == 0) {
             printf("WARNING: WEAPON ATTACK AT SELF\n");
@@ -268,6 +268,9 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     // calculate the attack
     int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus;
 
+    // count as an attack
+    attacker->num_weapon_attacks++;
+
     // miss
     if (attack_roll < defender->ac + defender->ac_bonus) {
         if (verbose_mode) {
@@ -275,30 +278,26 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
             if (off_hand) {
                 off_hand_tag = " (off-hand)";
             }
-
-            if (defender->ac_bonus > 0) {
-                printf("ACTION: %s attacks %s with %s%s: %d vs AC %d (+%d shield) - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac, defender->ac_bonus);
-            } else {
-                printf("ACTION: %s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
-            }
+            printf("ACTION: %s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
         }
         return;
     }
 
     // deal damage
-    int damage = deal_damage(attacker, defender, w, d20, off_hand);
+    int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants);
 
     if (verbose_mode) {
         const char *off_hand_tag = "";
         if (off_hand) {
             off_hand_tag = " (off-hand)";
         }
-        printf("ACTION: %s hits %s with %s%s for %d %s damage (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
-            damage, w->damage_type, attack_roll, defender->ac, defender->name, defender->hp);
+        printf("ACTION: %s hits %s with %s%s for %d damage total (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
+            damage, attack_roll, defender->ac, defender->name, defender->hp);
     }
+    attacker->num_weapon_hits++;
 }
 
-void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
+void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants) {
     // first check if there is a usable weapon slot
     struct Weapon w;
     if (!get_weapon_slot(attacker->weapons, 0, &w)) {
@@ -307,5 +306,5 @@ void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender) {
         }
         return;
     }
-    attack_with_weapon(attacker, defender, &w, false);
+    attack_with_weapon(attacker, defender, &w, false, count, combatants);
 }

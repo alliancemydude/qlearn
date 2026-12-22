@@ -28,20 +28,24 @@
 #define SPELL_BUFF 3
 #define MAX_SPELLS 32
 
+// targeting
+#define NUM_TARGET_STATES (3 * 4 * 4 * 4 * 4) // my hp (3) * enemy 0 hp (4) * enemy 0 dist (4) * enemy 1 hp (4) * enemy 1 dist (4)
+#define NUM_TARGET_CHOICES 2 // enemy 1 or enemy 2
+
 // action order states & choices
-#define NUM_ACTION_ORDER_STATES (3 * 3 * 3 * 2) // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
+#define NUM_ACTION_ORDER_STATES (3 * 3 * 4 * 2) // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
 #define NUM_ACTION_ORDER_CHOICES 6 // 123, 132, etc.
 
 // attack states & actions
-#define NUM_ATTACK_STATES (3 * 3 * 3 * 2) // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
+#define NUM_ATTACK_STATES (3 * 3 * 4 * 2) // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
 #define NUM_ATTACK_ACTIONS 6 // weapon, shove, dash, dodge, spell, disengage
 
 // bonus states & actions
-#define NUM_BONUS_ACTION_STATES (3 * 3 * 3 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (3) * disengaging (2) * enemy_prone(2) * can_cast_spells(2)
+#define NUM_BONUS_ACTION_STATES (3 * 3 * 4 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (4) * disengaging (2) * enemy_prone(2) * can_cast_spells(2)
 #define NUM_BONUS_ACTIONS 5 // spell, off-hand, potion, (disengage, dash)
 
 // move states & actions
-#define NUM_MOVE_STATES (3 * 3 * 3 * 2)  // my hp (3) * their hp (3) * distance (3) * enemy_prone (2)
+#define NUM_MOVE_STATES (3 * 3 * 4 * 2)  // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
 #define NUM_MOVE_ACTIONS 4 // move towards, move away, move to lowest hp ally, stay put
 
 struct QLearner;
@@ -83,6 +87,18 @@ struct CharacterSheet {
     bool has_reaction;
     bool disengaging;
     bool within_melee;
+
+    // stat tracking
+    int num_weapon_attacks;
+    int num_weapon_hits;
+    int num_spell_attacks;
+    int num_spell_hits;
+    int num_dashes;
+    int num_go_to_enemy;
+    int num_go_to_ally;
+    int num_go_away_from_enemy;
+    int num_stay_put;
+
 
     // learning
     struct QLearner *learner;
@@ -127,6 +143,7 @@ struct Spell {
     int casting_time; // 1 = action, 2 = bonus action, 3 = reaction
     int range; // -1 = touch, 0 = self, > 0 = distance in feet
 
+    int num_attacks; // e.g. scorching ray having 3 rays
     int damage_die_num;
     int damage_die_type;
     char damage_type[MAX_NAME_LEN];
@@ -142,6 +159,7 @@ struct Spell {
     int buff_amount;
 
     int spell_duration; // 0 = none, > 0 = spell duration in number of rounds
+    int damage_radius; // radius around the point of damage that is affected
     int concentration; // 0 = no concentration, > 0 = concentration in number of rounds
     int reaction_trigger; // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
 };

@@ -23,7 +23,7 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
     if (action_id == 0) {
         // weapon attack
         for (int a = 0; a < attacker->attacks_per_turn; a++) {
-            attack(attacker, defender);
+            attack(attacker, defender, count, combatants);
         }
     } else if (action_id == 1) {
         // shove
@@ -45,6 +45,7 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         }
     } else if (action_id == 2) {
         // dash
+        attacker->num_dashes++;
         move(attacker, defender, learner, combatants, count);
     } else if (action_id == 3) {
         // dodge
@@ -54,7 +55,7 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         }
     } else if (action_id == 4) {
         // spell
-        cast_random_spell(attacker, defender, lowest_ally, 1);
+        cast_random_spell(attacker, defender, lowest_ally, 1, count, combatants);
     } else if (action_id == 5) {
         // disengage
         attacker->disengaging = true;
@@ -99,7 +100,7 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
         if (!get_weapon_slot(attacker->weapons, 1, &off_w)) {
             return;
         }
-        attack_with_weapon(attacker, defender, &off_w, true);
+        attack_with_weapon(attacker, defender, &off_w, true, count, combatants);
     } else if (action_id == 1) {
         // cast a spell
         bool has_spells = can_cast_spells(attacker, 2);
@@ -110,7 +111,7 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
             }
             return;
         }
-        cast_random_spell(attacker, defender, lowest_ally, 2);
+        cast_random_spell(attacker, defender, lowest_ally, 2, count, combatants);
     } else if (action_id == 2) {
         // drink a potion
 
@@ -160,6 +161,7 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
         }
     } else if (action_id == 4) {
         // dash
+        attacker->num_dashes++;
         move(attacker, defender, learner, combatants, count);
     }
 }
@@ -214,10 +216,18 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
         int attack_action = pick_attack_action(learner, attack_state);
         int hp_me_before = attacker->hp;
         int hp_them_before = defender->hp;
+        int dist_before = get_distance(attacker, defender);
 
         execute_attack_slot_action(attack_action, attacker, defender, lowest_ally, learner, combatants, count);
+
+        int dist_after = get_distance(attacker, defender);
         
         double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
+
+        // encourage closing distance when dashing
+        if (attack_action == 2) {
+            attack_reward += (double)(dist_before - dist_after) / 10.0;
+        }
         int next_attack_state = encode_attack_state(attacker, defender);
 
         update_attack_q(learner, attack_state, attack_action, next_attack_state, attack_reward);
@@ -232,7 +242,7 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
         if (action == 1) {
             // Weapon attack
             for (int a = 0; a < attacker->attacks_per_turn; a++) {
-                attack(attacker, defender);
+                attack(attacker, defender, count, combatants);
             }
 
         } else if (action == 2) {
@@ -258,6 +268,7 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
             }
         } else if (action == 3) {
             // Dash
+            attacker->num_dashes++;
             move(attacker, defender, learner, combatants, count);
         } else if (action == 4) {
             // Dodge
@@ -273,7 +284,7 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
             }
         } else if (action == 6) {
             // Cast a spell
-            cast_random_spell(attacker, defender, lowest_ally, 1);
+            cast_random_spell(attacker, defender, lowest_ally, 1, count, combatants);
         }
     }
 }

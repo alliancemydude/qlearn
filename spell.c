@@ -38,7 +38,8 @@ bool can_cast_spells(const struct CharacterSheet *attacker, int casting_time) {
     return castable_count > 0;
 }
 
-void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type) {
+void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type, int count,
+    struct CharacterSheet **combatants) {
     int total = count_list_items(attacker->spells);
 
     // Build a list of castable spells
@@ -80,7 +81,7 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         return;
     }
     if (spell.type == SPELL_ATTACK) {
-        cast_attack_spell(attacker, defender, &spell);
+        cast_attack_spell(attacker, defender, &spell, count, combatants);
     } else if (spell.type == SPELL_HEALING) {
         cast_healing_spell(attacker, lowest_ally, &spell);
     }
@@ -89,6 +90,10 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 }
 
 void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell) {
+    if (lowest_ally == NULL) {
+        return;
+    }
+    
     // leveled spells need a slot at their level
     if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
         if (verbose_mode) {
@@ -141,7 +146,8 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 }
 
-void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell) {
+void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell, int count, 
+    struct CharacterSheet **combatants) {
     if (verbose_mode) {
         if (strcmp(attacker->name, defender->name) == 0) {
             printf("WARNING: CASTING SPELL AT SELF\n");
@@ -185,77 +191,132 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         printf("ACTION: %s casts %s at %s\n", attacker->name, spell->name, defender->name);
     }
 
+    // count spell as casted
+    attacker->num_spell_attacks++;
+
     int spell_mod = spellcasting_modifier(attacker);
 
     // make attack roll/save
     int damage = 0;
     if (spell->requires_attack_roll) {
-        // make an attack roll
-        int d20 = roll(20);
-        int attack_roll = d20 + spell_mod + attacker->proficiency_bonus;
-        if (attack_roll < defender->ac + defender->ac_bonus) {
-            if (verbose_mode) {
-                printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
+        for (int j = 0; j < spell->num_attacks; j++) {
+            // make an attack roll
+            int d20 = roll(20);
+            int attack_roll = d20 + spell_mod + attacker->proficiency_bonus;
+            if (attack_roll < defender->ac + defender->ac_bonus) {
+                if (verbose_mode) {
+                    printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
+                }
+                return;
             }
-            return;
-        }
 
-        // deal damage
-        for (int i = 0; i < spell->damage_die_num; i++) {
-            damage += roll(spell->damage_die_type);
-        }
-        // crits for nat 20s
-        if (d20 == 20) {
-            for (int i = 0; i < spell->damage_die_num; i++) {
+            // increase damage die num, only for cantrips
+            int damage_die_num = spell->damage_die_num;
+            if (spell->level == 0) {
+                if (attacker->level > 16) {
+                    damage_die_num = 4;
+                } else if (attacker->level > 10) {
+                    damage_die_num = 3;
+                } else if (attacker->level > 4) {
+                    damage_die_num = 2;
+                }
+            }
+
+            // deal damage
+            for (int i = 0; i < damage_die_num; i++) {
                 damage += roll(spell->damage_die_type);
             }
+            // crits for nat 20s
+            if (d20 == 20) {
+                for (int i = 0; i < damage_die_num; i++) {
+                    damage += roll(spell->damage_die_type);
+                }
+            }
         }
+        
     } else {
         // save spell
         int save_dc = 8 + spell_mod + attacker->proficiency_bonus;
-        int save_bonus = save_bonus_for_ability(defender, spell->save_ability);
-        int save_roll = roll(20) + save_bonus;
 
-        // determine if saved or not
-        bool saved = (save_roll >= save_dc);
-
-        // calculate damage
-        for (int i = 0; i < spell->damage_die_num; i++) {
-            damage += roll(spell->damage_die_type);
+        // determine creatures in range of the spell (for now, only circles)
+        struct CharacterSheet *in_spell[MAX_COMBATANTS];
+        int adjacent_count = 0;
+        for (int i = 0; i < count; i++) {
+            if (combatants[i]->hp < 1) {
+                continue;
+            }
+            if (get_distance(defender, combatants[i]) <= spell->damage_radius) {
+                in_spell[adjacent_count++] = combatants[i];
+            }
         }
 
-        // half for saves
-        if (saved) {
-            if (spell->half_on_save) {
-                // deal half damage on a save
-                damage = damage / 2;
+        // get all creatures making the save
+        for (int i = 0; i < adjacent_count; i++) {
+            struct CharacterSheet *enemy = in_spell[i];
+            int save_bonus = save_bonus_for_ability(enemy, spell->save_ability);
+            int save_roll = roll(20) + save_bonus;
 
-                if (strcmp(defender->class, "rogue") == 0 && defender->level > 6 && strcmp(spell->save_ability, "dexterity") == 0) {
-                    // rogues above level 6 take no damage from saved dex attacks
+            // determine if saved or not
+            bool saved = (save_roll >= save_dc);
+
+            // increase damage die num if applicable
+            int damage_die_num = spell->damage_die_num;
+            if (spell->level == 0) {
+                if (attacker->level > 16) {
+                    damage_die_num = 4;
+                } else if (attacker->level > 10) {
+                    damage_die_num = 3;
+                } else if (attacker->level > 4) {
+                    damage_die_num = 2;
+                }
+            }
+
+            // calculate damage
+            for (int i = 0; i < damage_die_num; i++) {
+                damage += roll(spell->damage_die_type);
+            }
+
+            // half for saves
+            if (saved) {
+                if (spell->half_on_save == 1) {
+                    // deal half damage on a save
+                    damage = damage / 2;
+
+                    if (strcmp(enemy->class, "rogue") == 0 && enemy->level > 6 && strcmp(spell->save_ability, "dexterity") == 0) {
+                        // rogues above level 6 take no damage from saved dex attacks
+                        damage = 0;
+                    }
+                } else {
                     damage = 0;
                 }
-            } else {
+            }
+
+            // handle resistance/immunity
+            if (list_contains(enemy->immunities, spell->damage_type)) {
                 damage = 0;
+            } else if (list_contains(enemy->resistances, spell->damage_type)) {
+                damage = damage / 2;
+            }
+
+            attacker->num_spell_hits++;
+
+            // set concentration
+            if (spell->concentration > 0) {
+                attacker->concentrating = true;
+                attacker->concentration_turns_remaining = spell->concentration;
+                strcpy(attacker->concentrating_on, spell->name);
+            }
+
+            enemy->hp -= damage;
+            check_reaction_damaged(attacker, enemy, count, combatants);
+
+            if (verbose_mode && damage > 0) {
+                printf("%s was hit by %s's %s for %d %s damage\n", enemy->name, attacker->name, spell->name, damage, spell->damage_type);
             }
         }
     }
 
-    // handle resistance/immunity
-    if (list_contains(defender->immunities, spell->damage_type)) {
-        damage = 0;
-    } else if (list_contains(defender->resistances, spell->damage_type)) {
-        damage = damage / 2;
-    }
-
-    // set concentration
-    if (spell->concentration > 0) {
-        attacker->concentrating = true;
-        attacker->concentration_turns_remaining = spell->concentration;
-        strcpy(attacker->concentrating_on, spell->name);
-    }
-
-    defender->hp -= damage;
-    check_reaction_damaged(attacker, defender);
+    
 }
 
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *)) {
@@ -310,6 +371,9 @@ int read_attack_spell(FILE *file, struct Spell *spell) {
     if (!read_int_field(file, &spell->range)) {
         return 0;
     }
+    if (!read_int_field(file, &spell->num_attacks)) {
+        return 0;
+    }
     if (!read_int_field(file, &spell->damage_die_num)) {
         return 0;
     }
@@ -329,6 +393,9 @@ int read_attack_spell(FILE *file, struct Spell *spell) {
         return 0;
     }
     if (!read_int_field(file, &spell->spell_duration)) {
+        return 0;
+    }
+    if (!read_int_field(file, &spell->damage_radius)) {
         return 0;
     }
     if (!read_int_field(file, &spell->concentration)) {

@@ -106,6 +106,17 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->disengaging = false;
     sheet->within_melee = false;
 
+    // stat tracking
+    sheet->num_weapon_attacks = 0;
+    sheet->num_weapon_hits = 0;
+    sheet->num_spell_attacks = 0;
+    sheet->num_spell_hits = 0;
+    sheet->num_dashes = 0;
+    sheet->num_go_to_enemy = 0;
+    sheet->num_go_to_ally = 0;
+    sheet->num_go_away_from_enemy = 0;
+    sheet->num_stay_put = 0;
+
     // spells
     sheet->concentrating = false;
     sheet->concentration_turns_remaining = 0;

@@ -13,7 +13,8 @@
 #include "turn.h"
 
 bool verbose_mode = false;
-bool print_q_table = false;
+bool print_q_table = true;
+bool print_stat_growth = true;
 bool q_learning = true; // whether you want q-learning to happen
 
 static int check_team_wipeout(struct CharacterSheet **combatants, int combatant_count) {
@@ -49,8 +50,17 @@ static void tick_concentration(struct CharacterSheet *sheet) {
     }
 }
 
+static void snapshot_stats(struct CharacterSheet templates[], int combatant_count, struct CharacterSheet snapshots[]) {
+    // freeze stats to be compared later
+    for (int i = 0; i < combatant_count; i++) {
+        snapshots[i] = templates[i];
+    }
+}
+
 static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, struct CharacterSheet *lowest_ally, int learning_team, 
     struct CharacterSheet **combatants, int combatant_count) {
+    // at the start, the target is the nearest enemy
+
     // No learner, random
     if (!q_learning || actor->learner == NULL) {
         act(choose_random_action(), actor, target, lowest_ally, NULL, combatants, combatant_count);
@@ -69,12 +79,32 @@ static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *targe
         // trained previously, not learning this phase = frozen
         learner->frozen = true;
     } else {
-        // not learning& not trained get a random baseline
+        // not learning & not trained get a random baseline
         act(choose_random_action(), actor, target, lowest_ally, NULL, combatants, combatant_count);
         return;
     }
 
+    int target_state = encode_target_state(actor, combatants, combatant_count);
+    int chosen_target_index = pick_target_action(learner, target_state);
+
+    target = get_target_by_action(actor, combatants, combatant_count, chosen_target_index);
+
+    if (target == NULL) {
+        return;
+    }
+    int hp_before_them = target->hp;
+    int hp_before_me = actor->hp;
+
     learner_turn(learner, actor, lowest_ally, target, combatants, combatant_count);
+
+    double reward = (double)(hp_before_them - target->hp) - (double)(hp_before_me - actor->hp);
+
+    if (target->hp < 1) {
+        reward += 10.0;
+    }
+
+    int next_target_state = encode_target_state(actor, combatants, combatant_count);
+    update_target_q(learner, target_state, chosen_target_index, next_target_state, reward);
 }
 
 static void advance_phase(int game_index, int train_phase_length, int num_learning_stages, struct CharacterSheet *templates,
@@ -138,6 +168,24 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
         combatants[i] = &working[i];
     }
 
+    // zero stat fields
+    for (int i = 0; i < combatant_count; i++) {
+        working[i] = templates[i];
+        working[i].num_weapon_attacks = 0;
+        working[i].num_weapon_hits = 0;
+        working[i].num_spell_attacks = 0;
+        working[i].num_spell_hits = 0;
+        working[i].num_dashes = 0;
+        working[i].num_go_to_enemy = 0;
+        working[i].num_go_to_ally = 0;
+        working[i].num_go_away_from_enemy = 0;
+        working[i].num_stay_put = 0;
+        if (!use_learners) {
+            working[i].learner = NULL;
+        }
+        combatants[i] = &working[i];
+    }
+
     // roll initiative
     for (int i = 0; i < combatant_count; i++) {
         combatants[i]->initiative = roll(20) + ability_modifier(combatants[i]->dexterity);
@@ -188,7 +236,7 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
             }
 
             // determine targets
-            struct CharacterSheet *target = find_lowest_hp_enemy(combatants, combatant_count, actor);
+            struct CharacterSheet *target = find_nearest_enemy(combatants, combatant_count, actor);
             struct CharacterSheet *lowest_ally = find_lowest_hp_ally(combatants, combatant_count, actor);
             if (target == NULL) {
                 combat_continuing = false;
@@ -217,12 +265,39 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
         }
     }
 
+    if (verbose_mode) {
+        printf("\n=== Game stats ===\n");
+        for (int i = 0; i < combatant_count; i++) {
+            struct CharacterSheet *c = combatants[i];
+            if (c->num_weapon_attacks > 0 || c->num_spell_attacks > 0) {
+                printf("%s: weapon %d/%d hit, spell %d/%d hit, dashes %d, toward %d, away %d, ally %d, stay %d\n",
+                       c->name, c->num_weapon_hits, c->num_weapon_attacks, c->num_spell_hits, c->num_spell_attacks,
+                       c->num_dashes, c->num_go_to_enemy, c->num_go_away_from_enemy, c->num_go_to_ally, c->num_stay_put);
+            }
+        }
+    }
+
+    // update global stats
+
     if (combat_continuing) {
         winner = -1;
     }
 
     if (winner == -1) {
-        printf("[WARN] game hit turn limit without wipeout\n");
+        //printf("[WARN] game hit turn limit without wipeout\n");
+    }
+
+    // keep accumulating stats
+    for (int i = 0; i < combatant_count; i++) {
+        templates[i].num_weapon_attacks += combatants[i]->num_weapon_attacks;
+        templates[i].num_weapon_hits += combatants[i]->num_weapon_hits;
+        templates[i].num_spell_attacks += combatants[i]->num_spell_attacks;
+        templates[i].num_spell_hits += combatants[i]->num_spell_hits;
+        templates[i].num_dashes += combatants[i]->num_dashes;
+        templates[i].num_go_to_enemy += combatants[i]->num_go_to_enemy;
+        templates[i].num_go_to_ally += combatants[i]->num_go_to_ally;
+        templates[i].num_go_away_from_enemy += combatants[i]->num_go_away_from_enemy;
+        templates[i].num_stay_put += combatants[i]->num_stay_put;
     }
 
     return winner;
@@ -256,15 +331,75 @@ static void run_show_matches(struct CharacterSheet templates[], int combatant_co
     print_win_summary(team0_wins, team1_wins, num_matches);
 }
 
+static void print_stat_changes(struct CharacterSheet current[], struct CharacterSheet snapshot[], int combatant_count, const char *label) {
+    printf("\n=== Stat changes: %s ===\n", label);
+    for (int i = 0; i < combatant_count; i++) {
+        int weapon_attacks = current[i].num_weapon_attacks - snapshot[i].num_weapon_attacks;
+        int weapon_hits = current[i].num_weapon_hits - snapshot[i].num_weapon_hits;
+        int spell_attacks = current[i].num_spell_attacks - snapshot[i].num_spell_attacks;
+        int spell_hits = current[i].num_spell_hits - snapshot[i].num_spell_hits;
+        int dashes = current[i].num_dashes - snapshot[i].num_dashes;
+        int go_to_enemy = current[i].num_go_to_enemy - snapshot[i].num_go_to_enemy;
+        int go_to_ally = current[i].num_go_to_ally - snapshot[i].num_go_to_ally;
+        int go_away = current[i].num_go_away_from_enemy - snapshot[i].num_go_away_from_enemy;
+        int stay = current[i].num_stay_put - snapshot[i].num_stay_put;
+
+        int total_movement = go_to_enemy + go_to_ally + go_away + stay;
+
+        printf("%s:\n", current[i].name);
+        printf("  weapon attacks: %d (hits: %d", weapon_attacks, weapon_hits);
+        if (weapon_attacks > 0) {
+            printf(", %.1f%%", 100.0 * weapon_hits / weapon_attacks);
+        }
+        printf(")\n");
+        printf("  spell attacks: %d (hits: %d", spell_attacks, spell_hits);
+        if (spell_attacks > 0) {
+            printf(", %.1f%%", 100.0 * spell_hits / spell_attacks);
+        }
+        printf(")\n");
+        printf("  dashes: %d\n", dashes);
+        printf("  moves: toward-enemy %.1f%%, away %.1f%%, ally %.1f%%, stay %.1f%%\n", 100.0 * go_to_enemy / total_movement, 
+                                                                            100.0 * go_away / total_movement, 
+                                                                            100.0 * go_to_ally / total_movement, 
+                                                                            100.0 * stay / total_movement);
+    }
+}
+
+static void print_target_table(const char *name, const struct QLearner *learner) {
+    printf("\n%s targeting Q-table:\n", name);
+    printf("                               en_0 en_1\n");
+    for (int s = 0; s < NUM_TARGET_STATES; s++) {
+        int temp = s;
+        int enemy_1_distance = temp % 4;
+        temp /= 4;
+        int enemy_1_hp = temp % 4;
+        temp /= 4;
+        int enemy_0_distance = temp % 4;
+        temp /= 4;
+        int enemy_0_hp = temp % 4;
+        temp /= 4;
+        int my_hp = temp;
+
+        printf("state %2d (me=%d en_0 hp=%d en_0 dist=%d en_1 hp=%d en_1 dist=%d):", s, my_hp, enemy_0_hp, enemy_0_distance, enemy_1_hp, enemy_1_distance);
+        for (int a = 0; a < NUM_TARGET_CHOICES; a++) {
+            printf(" %5.2f", learner->target_q[s][a]);
+        }
+        printf("\n");
+    }
+}
+
 static void print_action_order_table(const char *name, const struct QLearner *learner) {
     printf("\n%s action-order Q-table:\n", name);
-    printf("                          123   132   213   231   312   321\n");
+    printf("                                     123   132   213   231   312   321\n");
     for (int s = 0; s < NUM_ACTION_ORDER_STATES; s++) {
         int tmp = s;
-        int prone    = tmp % 2; tmp /= 2;
-        int dist     = tmp % 3; tmp /= 3;
-        int their_hp = tmp % 3; tmp /= 3;
-        int my_hp    = tmp;
+        int prone = tmp % 2; 
+        tmp /= 2;
+        int dist = tmp % 4; 
+        tmp /= 4;
+        int their_hp = tmp % 3; 
+        tmp /= 3;
+        int my_hp = tmp;
 
         printf("state %2d (me=%d them=%d dist=%d prone=%d):", s, my_hp, their_hp, dist, prone);
         for (int a = 0; a < NUM_ACTION_ORDER_CHOICES; a++) {
@@ -276,13 +411,16 @@ static void print_action_order_table(const char *name, const struct QLearner *le
 
 static void print_attack_slot_table(const char *name, const struct QLearner *learner) {
     printf("\n%s attack-slot Q-table:\n", name);
-    printf("                               wpn  shove  dash  dodge  spell  disengage\n");
+    printf("                                        wpn  shove  dash  dodge  spell  disengage\n");
     for (int s = 0; s < NUM_ATTACK_STATES; s++) {
         int tmp = s;
-        int prone    = tmp % 2; tmp /= 2;
-        int dist     = tmp % 3; tmp /= 3;
-        int their_hp = tmp % 3; tmp /= 3;
-        int my_hp    = tmp;
+        int prone = tmp % 2; 
+        tmp /= 2;
+        int dist = tmp % 4; 
+        tmp /= 4;
+        int their_hp = tmp % 3;
+        tmp /= 3;
+        int my_hp = tmp;
 
         printf("state %2d (me=%d them=%d dist=%d prone=%d):", s, my_hp, their_hp, dist, prone);
         for (int a = 0; a < NUM_ATTACK_ACTIONS; a++) {
@@ -294,15 +432,22 @@ static void print_attack_slot_table(const char *name, const struct QLearner *lea
 
 static void print_bonus_action_table(const char *name, const struct QLearner *learner) {
     printf("\n%s bonus action Q-table:\n", name);
-    printf("                               off   spell  potion  dis    dash\n");
+    printf("                                                  off   spell  potion  dis    dash\n");
     for (int s = 0; s < NUM_BONUS_ACTION_STATES; s++) {
         int tmp = s;
-        int prone    = tmp % 2; tmp /= 2;
-        int dist     = tmp % 3; tmp /= 3;
-        int their_hp = tmp % 3; tmp /= 3;
-        int my_hp    = tmp;
+        int able = tmp % 2; 
+        tmp /= 2;
+        int dis = tmp % 2; 
+        tmp /= 2;
+        int prone = tmp % 2; 
+        tmp /= 2;
+        int dist = tmp % 4; 
+        tmp /= 4;
+        int their_hp = tmp % 3; 
+        tmp /= 3;
+        int my_hp = tmp;
 
-        printf("state %2d (me=%d them=%d dist=%d prone=%d):", s, my_hp, their_hp, dist, prone);
+        printf("state %2d (me=%d them=%d dist=%d prone=%d dis=%d able=%d):", s, my_hp, their_hp, dist, prone, dis, able);
         for (int a = 0; a < NUM_BONUS_ACTIONS; a++) {
             printf(" %5.2f", learner->bonus_q[s][a]);
         }
@@ -312,12 +457,18 @@ static void print_bonus_action_table(const char *name, const struct QLearner *le
 
 static void print_move_table(const char *name, const struct QLearner *learner) {
     printf("\n%s move Q-table:\n", name);
-    printf("                               toward away ally none\n");
+    printf("                                        toward away ally none\n");
     for (int s = 0; s < NUM_MOVE_STATES; s++) {
-        int my_hp = s / 9;
-        int their_hp = (s / 3) % 3;
-        int dist = s % 3;
-        printf("state %2d (me=%d them=%d dist=%d):", s, my_hp, their_hp, dist);
+        int tmp = s;
+        int prone = tmp % 2;
+        tmp /= 2;
+        int dist = tmp % 4;
+        tmp /= 4;
+        int their_hp = tmp % 3;
+        tmp /= 3;
+        int my_hp = tmp;
+
+        printf("state %2d (me=%d them=%d dist=%d prone=%d):", s, my_hp, their_hp, dist, prone);
         for (int a = 0; a < NUM_MOVE_ACTIONS; a++) {
             printf(" %5.2f", learner->move_q[s][a]);
         }
@@ -340,6 +491,7 @@ static void log_eval_result(int winner, int learning_team, int *recent_wins, int
 }
 
 void initialize_learner(struct QLearner *l) {
+    initialize_target_q_table(l);
     initialize_action_order_q_table(l);
     initialize_attack_q_table(l);
     initialize_bonus_action_q_table(l);
@@ -353,8 +505,8 @@ int main(void) {
     srand(time(NULL));
 
     // make teams and count variables
-    char *team_0[] = {"spattle", "erie"};
-    char *team_1[] = {"leowarrin", "edward"};
+    char *team_0[] = {"spattle", "izalius", "erie"};
+    char *team_1[] = {"edward", "leowarrin", "yu-hoo"};
     int team_0_count = sizeof(team_0) / sizeof(team_0[0]);
     int team_1_count = sizeof(team_1) / sizeof(team_1[0]);
 
@@ -395,6 +547,12 @@ int main(void) {
         }
     }
 
+    // if verbose, turn off q-learning and stat growth
+    if (verbose_mode) {
+        q_learning = false;
+        print_stat_growth = false;
+    }
+
     // q-learning parameters (dude this is important)
     int num_learning_stages = 6;
     int train_phase_length = 100000;
@@ -407,31 +565,23 @@ int main(void) {
     int unique_name_count = 0;
     char unique_names[MAX_COMBATANTS][MAX_NAME_LEN];
 
-    if (q_learning) {
-        for (int i = 0; i < combatant_count; i++) {
-            // look for existing learner for this sheet
-            struct QLearner *learner = NULL;
-            for (int j = 0; j < unique_name_count; j++) {
-                if (strcmp(unique_names[j], templates[i].name) == 0) {
-                    learner = &learners[j];
-                    break;
-                }
+    for (int i = 0; i < combatant_count; i++) {
+        struct QLearner *learner = NULL;
+        for (int j = 0; j < unique_name_count; j++) {
+            if (strcmp(unique_names[j], templates[i].name) == 0) {
+                learner = &learners[j];
+                break;
             }
-            if (learner == NULL) {
-                // new sheet, so make a new learner
-                learner = &learners[unique_name_count];
-                strcpy(unique_names[unique_name_count], templates[i].name);
-                unique_name_count++;
-
-                if (load_learner(learner, templates[i].name)) {
-                    printf("Loaded Q-tables for %s\n", templates[i].name);
-                } else {
-                    printf("No saved Q-tables for %s, making a new one\n", templates[i].name);
-                    initialize_learner(learner);
-                }
-            }
-            templates[i].learner = learner;
         }
+        if (learner == NULL) {
+            learner = &learners[unique_name_count];
+            strcpy(unique_names[unique_name_count], templates[i].name);
+            unique_name_count++;
+            if (!load_learner(learner, templates[i].name)) {
+                initialize_learner(learner);
+            }
+        }
+        templates[i].learner = learner;
     }
 
     // track wins and game amounts
@@ -441,10 +591,22 @@ int main(void) {
     int recent_wins = 0;
     int learning_team = 0;
 
+    // make sheets for stat comparisons
+    struct CharacterSheet zero_snapshot[MAX_COMBATANTS];
+    struct CharacterSheet post_before[MAX_COMBATANTS];
+    snapshot_stats(templates, combatant_count, zero_snapshot);
+
+    
+
     // play the before matches to show team growth
     printf("\n");
     if (q_learning) {
         run_show_matches(templates, combatant_count, before_after_game_amount, false);
+
+        if (print_stat_growth) {
+            snapshot_stats(templates, combatant_count, post_before);
+            print_stat_changes(post_before, zero_snapshot, combatant_count, "before-matches (random policy)");
+        }
     }
     printf("\n");
 
@@ -477,8 +639,21 @@ int main(void) {
     }
 
     if (q_learning) {
+        // show stats from before & training
+        struct CharacterSheet pre_after[MAX_COMBATANTS];
+        snapshot_stats(templates, combatant_count, pre_after);
+
         // show the end matches
         run_show_matches(templates, combatant_count, before_after_game_amount, true);
+
+        // keep the stats
+        struct CharacterSheet post_after[MAX_COMBATANTS];
+        snapshot_stats(templates, combatant_count, post_after);
+
+        // print stats
+        if (print_stat_growth) {
+            print_stat_changes(post_after, pre_after, combatant_count, "after-matches (trained policy)");
+        }
         if (print_q_table) {
             // per-character q-tables
             for (int i = 0; i < combatant_count; i++) {
@@ -486,6 +661,7 @@ int main(void) {
                 if (!learners[i].trained) {
                     continue;
                 }
+                print_target_table(templates[i].name, &learners[i]);
                 print_action_order_table(templates[i].name, &learners[i]);
                 print_attack_slot_table(templates[i].name, &learners[i]);
                 print_bonus_action_table(templates[i].name, &learners[i]);
@@ -496,7 +672,7 @@ int main(void) {
             if (templates[i].learner != NULL && templates[i].learner->trained) {
                 save_learner(templates[i].learner, templates[i].name);
             }
-    }
+        }
     } else {
         // if not q-learning, print the win summary
         print_win_summary(team0_wins, team1_wins, total_games);

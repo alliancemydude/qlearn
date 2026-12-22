@@ -71,16 +71,52 @@ int hp_bucket(const struct CharacterSheet *character) {
     return 2; // high
 }
 
+int hp_bucket_alive(const struct CharacterSheet *character) {
+    if (character->hp < 1) {
+        return 0;
+    }
+    float percent = (float)character->hp / character->max_hp;
+    if (percent < 0.33f) {
+        return 1;
+    }
+    if (percent < 0.66f) {
+        return 2;
+    }
+    return 3;
+}
+
 int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b) {
     // get the distance between two targets and return the "value"
     int dist = get_distance(a, b);
     if (dist <= 5) {
         return 0; // melee range
     }
-    if (dist <= 60) {
-        return 1; // medium range
+    if (dist <= 20) {
+        return 1; // within dash
     }
-    return 2; // far away
+    if (dist <= 60) {
+        return 2; // medium range
+    }
+    return 3; // far away
+}
+
+int pick_target_action(struct QLearner *l, int state) {
+    if (!l->frozen) {
+        // explore, pick uniformly at random
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return rand() % NUM_TARGET_CHOICES;
+        }
+    }
+
+    // pick the action with the highest Q in this state
+    int best = 0;
+    for (int i = 1; i < NUM_TARGET_CHOICES; i++) {
+        if (l->target_q[state][i] > l->target_q[state][best]) {
+            best = i;
+        }
+    }
+    return best;
 }
 
 int pick_action_order(struct QLearner *l, int state) {
@@ -137,22 +173,29 @@ int pick_bonus_action(struct QLearner *l, int state, const int *valid, int num_v
     return valid[best_idx];
 }
 
-int pick_move_action(struct QLearner *l, int state) {
+int pick_move_action(struct QLearner *l, int state, const int *valid, int num_valid) {
     if (!l->frozen) {
-        // pick a move action based on the highest value in a state
         double roll_val = (double)rand() / (double)RAND_MAX;
         if (roll_val < EPSILON) {
-            return rand() % NUM_MOVE_ACTIONS;
+            return valid[rand() % num_valid];
         }
     }
-    
-    int best = 0;
-    for (int i = 1; i < NUM_MOVE_ACTIONS; i++) {
-        if (l->move_q[state][i] > l->move_q[state][best]) {
-            best = i;
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->move_q[state][valid[i]] > l->move_q[state][valid[best_idx]]) {
+            best_idx = i;
         }
     }
-    return best;
+    return valid[best_idx];
+}
+
+void initialize_target_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_TARGET_STATES; i++) {
+        for (int j = 0; j < NUM_TARGET_CHOICES; j++) {
+            l->target_q[i][j] = 0.0;
+        }
+    }
+    l->frozen = false;
 }
 
 void initialize_action_order_q_table(struct QLearner *l) {
@@ -186,6 +229,20 @@ void initialize_move_q_table(struct QLearner *l) {
             l->move_q[i][j] = 0.0;
         }
     }
+}
+
+void update_target_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->target_q[next_state][0];
+    for (int i = 1; i < NUM_TARGET_CHOICES; i++) {
+        if (l->target_q[next_state][i] > max_next) {
+            max_next = l->target_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->target_q[state][action] += ALPHA * (target - l->target_q[state][action]);
 }
 
 void update_action_order_q(struct QLearner *l, int state, int action, int next_state, double reward) {
@@ -245,6 +302,59 @@ void update_move_q(struct QLearner *l, int state, int action, int next_state, do
     l->move_q[state][action] += ALPHA * (target - l->move_q[state][action]);
 }
 
+int encode_target_state(const struct CharacterSheet *me, struct CharacterSheet **combatants, int combatant_count) {
+    int my_hp = hp_bucket(me);
+    int enemy_0_hp = 0;
+    int enemy_0_dist = 0;
+    int enemy_1_hp = 0;
+    int enemy_1_dist = 0;
+
+    // sort enemies by HP
+    struct CharacterSheet *enemies[MAX_COMBATANTS];
+    int enemy_count = 0;
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i]->team == me->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        enemies[enemy_count++] = combatants[i];
+    }
+
+    // bubba sort
+    for (int i = 0; i < enemy_count - 1; i++) {
+        bool swapped = false;
+        for (int j = 0; j < enemy_count - 1 - i; j++) {
+            if (enemies[j]->hp > enemies[j + 1]->hp) {
+                struct CharacterSheet *temp = enemies[j];
+                enemies[j] = enemies[j + 1];
+                enemies[j + 1] = temp;
+                swapped = true;
+            }
+        }
+        if (swapped == false) {
+            break;
+        }
+    }
+
+    if (enemy_count >= 1) {
+        enemy_0_hp = hp_bucket_alive(enemies[0]);
+        enemy_0_dist = dist_bucket(me, enemies[0]);
+    }
+    if (enemy_count >= 2) {
+        enemy_1_hp = hp_bucket_alive(enemies[1]);
+        enemy_1_dist = dist_bucket(me, enemies[1]);
+    }
+
+    int state = my_hp;
+    state = state * 4 + enemy_0_hp;
+    state = state * 4 + enemy_0_dist;
+    state = state * 4 + enemy_1_hp;
+    state = state * 4 + enemy_1_dist;
+    return state;
+}
+
 int encode_action_order_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
     // calculate the state to be encoded in a cell
     int my_hp = hp_bucket(me);
@@ -258,7 +368,7 @@ int encode_action_order_state(const struct CharacterSheet *me, const struct Char
     }
     int state = my_hp;
     state = state * 3 + their_hp;
-    state = state * 3 + dist;
+    state = state * 4 + dist;
     state = state * 2 + enemy_prone;
     return state;
 }
@@ -276,7 +386,7 @@ int encode_attack_state(const struct CharacterSheet *me, const struct CharacterS
     }
     int state = my_hp;
     state = state * 3 + their_hp;
-    state = state * 3 + dist;
+    state = state * 4 + dist;
     state = state * 2 + enemy_prone;
     return state;
 }
@@ -308,7 +418,7 @@ int encode_bonus_action_state(const struct CharacterSheet *me, const struct Char
 
     int state = my_hp;
     state = state * 3 + their_hp;
-    state = state * 3 + dist;
+    state = state * 4 + dist;
     state = state * 2 + enemy_prone;
     state = state * 2 + dis;
     state = state * 2 + able_to_cast_spells;
@@ -328,7 +438,7 @@ int encode_move_state(const struct CharacterSheet *me, const struct CharacterShe
     }
     int state = my_hp;
     state = state * 3 + their_hp;
-    state = state * 3 + dist;
+    state = state * 4 + dist;
     state = state * 2 + enemy_prone;
     return state;
 }

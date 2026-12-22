@@ -27,6 +27,7 @@ int ability_modifier(int score);
 int spellcasting_modifier(const struct CharacterSheet *sheet);
 
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b);
+struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count, int action);
 struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
 struct CharacterSheet *find_lowest_hp_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
 struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
