@@ -17,7 +17,8 @@ int attack_ability_modifier(const struct CharacterSheet *attacker, const struct 
     return ability_modifier(attacker->strength);
 }
 
-int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand, int count, struct CharacterSheet **combatants) {
+int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand, int count, 
+    struct CharacterSheet **combatants, bool has_advantage) {
     // Roll damage
     int damage = 0;
     if (!off_hand) {
@@ -32,21 +33,48 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     }
 
     for (int i = 0; i < die_num; i++) {
-        damage += roll(die_type);
+        int roll_num = roll(die_type);
+        if (strcmp(attacker->name, "edward") == 0) {
+            // for now, only edward gets fighting style feats. i'll make this proper later
+            if (roll_num < 3) {
+                // great weapon fighting. 1-2s are treated as a 3. 
+                roll_num = 3;
+            }
+        }
+        damage += roll_num;
     }
 
-    // deal rogue damage, which is ceiling(level / 2)
-    int level = attacker->level;
-    int divisor = 2;
-    int num_sneak_attacks = (level + divisor - 1) / divisor;
-    int sneak_attack_damage = 0;
-    if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) {
+    // only deal sneak attack if an ally is within 5 feet of an enemy, you have advantage, and have not sneak attacked this turn
+    bool ally_nearby = false;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i] == attacker) {
+            continue;
+        }
+        if (combatants[i]->team != attacker->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (get_distance(combatants[i], defender) <= 5) {
+            ally_nearby = true;
+            break;
+        }
+    }
+    if ((strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) && (has_advantage || ally_nearby)) {
+        // deal rogue damage, which is ceiling(level / 2)
+        int level = attacker->level;
+        int divisor = 2;
+        int num_sneak_attacks = (level + divisor - 1) / divisor;
+        int sneak_attack_damage = 0;
         for (int i = 0; i < num_sneak_attacks; i++) {
             // take no damage if immune
-            if (strcmp(defender->immunities, "piercing") == 0) {
+            if (list_contains(defender->immunities, "piercing")) {
                 sneak_attack_damage += 0;
-            } else if (strcmp(defender->resistances, "piercing") == 0) {
-                // take half damage if resistant
+            } else if (list_contains(defender->resistances, "piercing")) {
                 sneak_attack_damage += (roll(6) / 2);
             } else {
                 sneak_attack_damage += roll(6);
@@ -59,60 +87,45 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         }
     }
 
-    // deal divine smite damage
-    if (strcmp(attacker->class, "paladin") == 0 && ((attacker->spell_slots[1] > 0) || (attacker->spell_slots[2] > 0) || (attacker->spell_slots[3] > 0))) {
-        int divine_smite_hits = 0;
-        int divine_smite_damage = 0;
-
-        // choose the highest spell slot to use
-        if (attacker->spell_slots[3] > 0) {
-            divine_smite_hits = 4;
-            attacker->spell_slots[3]--;
-        } else if (attacker->spell_slots[2]) {
-            divine_smite_hits = 3;
-            attacker->spell_slots[2]--;
-        } else if (attacker->spell_slots[1]) {
-            divine_smite_hits = 2;
-            attacker->spell_slots[1]--;
+    // add radiant strikes for paladins
+    if (strcmp(attacker->class, "rogue") == 0 && attacker->level > 10) {
+        if (list_contains(defender->immunities, "radiant")) {
+            damage += 0;
+        } else if (list_contains(defender->resistances, "radiant")) {
+            damage += roll(8) / 2;
         } else {
-            divine_smite_hits = 0;
+            damage += roll(8);
         }
-
-        // take damage
-        for (int i = 0; i < divine_smite_hits; i++) {
-            if (strcmp(defender->immunities, "radiant") == 0) {
-                divine_smite_damage += 0;
-            } else if (strcmp(defender->resistances, "radiant") == 0) {
-                divine_smite_damage += (roll(8) / 2);
-            } else {
-                divine_smite_damage += roll(8);
-            }
-        }
-
-        if (verbose_mode) {
-            printf("     %s's divine smite hit %s for %d radiant damage\n", attacker->name, defender->name, divine_smite_damage);
-        }
-        damage += divine_smite_damage;
     }
 
-    // deal thunderous smite damage
-    if (strcmp(attacker->concentrating_on, "thunderous smite") == 0) {
-        int thunderous_smite_damage = 0;
-        for (int i = 0; i < 2; i++) {
-            if (strcmp(defender->immunities, "thunder") == 0) {
-                thunderous_smite_damage += 0;
+    // deal buff damage
+    int buff_dmg = get_buff_bonus(attacker, "weapon_damage");
+    damage += buff_dmg;
+    attacker->buff_bonus_damage += buff_dmg;
+    if (buff_dmg > 0) {
+        // consume the first weapon_damage buff
+        for (int b = 0; b < attacker->buff_count; b++) {
+            struct Spell sp;
+            if (!find_spell(attacker->active_buffs[b], &sp)) {
+                continue;
             }
-            if (strcmp(defender->resistances, "thunder") == 0) {
-                thunderous_smite_damage += (roll(6) / 2);
-            } else {
-                thunderous_smite_damage += roll(6);
+            bool has_weapon_damage = false;
+            for (int j = 0; j < sp.buff_stat_count; j++) {
+                if (strcmp(sp.buff_stats[j], "weapon_damage") == 0) {
+                    has_weapon_damage = true;
+                    break;
+                }
+            }
+            if (has_weapon_damage && sp.reaction_trigger == 1) {
+                // remove this buff
+                for (int k = b; k < attacker->buff_count - 1; k++) {
+                    safe_copy(attacker->active_buffs[k], MAX_NAME_LEN, attacker->active_buffs[k + 1]);
+                    attacker->active_buff_turns[k] = attacker->active_buff_turns[k + 1];
+                }
+                attacker->buff_count--;
+                break;
             }
         }
-
-        if (verbose_mode) {
-            printf("     %s's thunderous smite hit %s for %d thunder damage\n", attacker->name, defender->name, thunderous_smite_damage);
-        }
-        damage += thunderous_smite_damage;
     }
 
     // Nat 20, double die (until changed to house rule)
@@ -120,6 +133,11 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         for (int i = 0; i < die_num; i++) {
             damage += roll(die_type);
         }
+    }
+
+    // damage bonus
+    if (w->damage_bonus > 0) {
+        damage += w->damage_bonus;
     }
 
     if (damage < 0) {
@@ -142,6 +160,10 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     // Take damage
     defender->hp -= damage;
 
+    // note damage
+    attacker->damage_dealt += damage;
+    defender->damage_taken += damage;
+
     // do concentration checks
     int concentration_goal = 10;
     int half_damage = damage / 2;
@@ -152,10 +174,34 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         if (concentration_goal > roll(20) + ability_modifier(defender->constitution)) {
             defender->concentrating = false;
             defender->concentration_turns_remaining = 0;
-            strcpy(defender->concentrating_on, "none");
-            // later add that spell effect on allies also disappears
-            if (verbose_mode) {
-                printf("Concentration on %s is broken!\n", defender->name);
+
+            // remove the buff from all allies
+            const char *conc_name = defender->concentrating_on;
+            for (int i = 0; i < count; i++) {
+                if (combatants[i] == NULL) {
+                    continue;
+                }
+                if (combatants[i]->team != defender->team) {
+                    continue;
+                }
+                if (combatants[i]->hp < 1) {
+                    continue;
+                }
+                if (combatants[i]->buff_count < 1) {
+                    continue;
+                }
+
+                for (int b = 0; b < combatants[i]->buff_count; b++) {
+                    if (strcmp(combatants[i]->active_buffs[b], conc_name) == 0) {
+                        // shift the rest down
+                        for (int k = b; k < combatants[i]->buff_count - 1; k++) {
+                            safe_copy(combatants[i]->active_buffs[k], MAX_NAME_LEN, combatants[i]->active_buffs[k + 1]);
+                            combatants[i]->active_buff_turns[k] = combatants[i]->active_buff_turns[k + 1];
+                        }
+                        combatants[i]->buff_count--;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -252,7 +298,9 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     if (has_advantage && has_disadvantage) {
-        // cancel out
+        // cancel out, turn both off
+        has_advantage = false;
+        has_disadvantage = false;
     } else if (has_advantage) {
         int extra = roll(20);
         if (extra > d20) {
@@ -266,13 +314,16 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     // calculate the attack
-    int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus;
+    int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "weapon_attack");
 
     // count as an attack
     attacker->num_weapon_attacks++;
 
+    // get defender AC
+    int effective_ac = defender->ac + defender->ac_bonus + get_buff_bonus(defender, "ac");
+
     // miss
-    if (attack_roll < defender->ac + defender->ac_bonus) {
+    if (attack_roll < effective_ac) {
         if (verbose_mode) {
             const char *off_hand_tag = "";
             if (off_hand) {
@@ -284,7 +335,42 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     // deal damage
-    int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants);
+    int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants, has_advantage);
+
+    // if this is a paladin, decide if they want to divine smite
+    if (strcmp(attacker->class, "paladin") == 0 && defender->hp > 0) {
+        int slot = 0;
+        for (int level = 1; level <= 3; level++) {
+            if (attacker->spell_slots[level] > 0) { 
+                slot = level;
+                break;
+            }
+        }
+        if (slot > 0) {
+            int expected_dmg = (slot + 1) * 4;   // avg of (slot+1)d8
+            // smite if the target has meaningful HP left, or if it would finish them
+            bool worth_it = (defender->hp > expected_dmg) || (defender->hp <= expected_dmg && defender->hp > 4);
+            if (worth_it) {
+                attacker->spell_slots[slot]--;
+                int smite_damage = 0;
+                for (int i = 0; i < slot + 1; i++) {
+                    if (list_contains(defender->resistances, "radiant")) {
+                        smite_damage += roll(8) / 2;
+                    } else if (list_contains(defender->immunities, "radiant")) {
+                        smite_damage += 0;
+                    } else {
+                        smite_damage += roll(8);
+                    }
+                }
+                damage += smite_damage;
+
+                defender->hp -= damage;
+
+                attacker->damage_dealt += damage;
+                defender->damage_taken += damage;
+            }
+        }
+    }
 
     if (verbose_mode) {
         const char *off_hand_tag = "";

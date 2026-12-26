@@ -1,9 +1,11 @@
 #include "util.h"
 #include "combat.h"
 #include "movement.h"
+#include "spell.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <math.h>
 
 int safe_copy(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
@@ -207,14 +209,35 @@ int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b)
     return abs_dy;
 }
 
+int point_in_cone(const struct CharacterSheet *origin, const struct CharacterSheet *point, double axis_x, double axis_y, 
+    double len, double half_angle_rad) {
+
+    double px = (double)(point->x - origin->x);
+    double py = (double)(point->y - origin->y);
+    double dist = sqrt(px * px + py * py);
+
+    if (dist > len) {
+        return 0;
+    }
+
+    if (dist < 1e-6) {
+        return 1;   // at the apex, so always inside
+    }
+    // dot product of (point-origin)
+    double dot = (px * axis_x + py * axis_y) / dist;
+
+    // dot = cos(angle between them); we want angle <= half_angle
+    bool angle = dot >= cos(half_angle_rad);
+    return angle;
+}
+
 struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count, int action) {
     struct CharacterSheet *enemies[MAX_COMBATANTS];
     int enemy_count = 0;
 
     // Collect living enemies only
     for (int i = 0; i < combatant_count; i++) {
-        if (combatants[i]->team != actor->team &&
-            combatants[i]->hp > 0) {
+        if (combatants[i]->team != actor->team && combatants[i]->hp > 0) {
             enemies[enemy_count++] = combatants[i];
         }
     }
@@ -313,6 +336,22 @@ int count_list_items(const char *list) {
         count++;
     }
     return count;
+}
+
+int get_buff_bonus(const struct CharacterSheet *sheet, const char *stat) {
+    int bonus = 0;
+    for (int i = 0; i < sheet->buff_count; i++) {
+        struct Spell sp;
+        if (!find_spell(sheet->active_buffs[i], &sp)) {
+            continue;
+        }
+        for (int j = 0; j < sp.buff_stat_count; j++) {
+            if (strcmp(sp.buff_stats[j], stat) == 0) {
+                bonus += sp.buff_amounts[j];
+            }
+        }
+    }
+    return bonus;
 }
 
 int get_list_item(const char *list, int n, char *out, size_t out_size) {

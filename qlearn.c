@@ -14,7 +14,7 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
 int save_learner(const struct QLearner *l, const char *character_name) {
     // struct size must match expected size (no funny business)
     const size_t expected = sizeof(struct QLearner);
-    if (expected > 1024 * 1024) {
+    if (expected > 6144 * 6144) {
         fprintf(stderr, "Warning: QLearner is getting very large. Did you add a pointer/ array to qlearner?\n");
     }
     char path[256];
@@ -99,6 +99,49 @@ int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b) 
     }
     return 3; // far away
 }
+
+int spell_slot_bucket(const struct CharacterSheet *sheet) {
+    // Returns 0 (cantrips), 1 (has level 1-2), 2 (has level 3+)
+    for (int level = 3; level <= 9; level++) {
+        if (sheet->spell_slots[level] > 0) {
+            return 2;
+        }
+    }
+
+    for (int level = 1; level <= 2; level++) {
+        if (sheet->spell_slots[level] > 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int enemies_remaining_bucket(const struct CharacterSheet *me, struct CharacterSheet **combatants, int combatant_count) {
+    int enemies_remaining = 0;
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (combatants[i]->team == me->team) {
+            continue;
+        }
+        enemies_remaining++;
+    }
+
+    if (enemies_remaining > 1) {
+        // still in the fight for a while
+        return 2;
+    } else if (enemies_remaining == 1) {
+        // hunting down the last enemy (but could be valid in a 1v1)
+        return 1;
+    }
+    return 0;
+}
+
+
 
 int pick_target_action(struct QLearner *l, int state) {
     if (!l->frozen) {
@@ -189,6 +232,110 @@ int pick_move_action(struct QLearner *l, int state, const int *valid, int num_va
     return valid[best_idx];
 }
 
+int pick_action_attack_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->action_attack_spell_q[state][valid[i]] >
+            l->action_attack_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+int pick_bonus_action_attack_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->bonus_action_attack_spell_q[state][valid[i]] >
+            l->bonus_action_attack_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+int pick_action_heal_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->action_heal_spell_q[state][valid[i]] >
+            l->action_heal_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+int pick_bonus_action_heal_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->bonus_action_heal_spell_q[state][valid[i]] >
+            l->bonus_action_heal_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+int pick_action_buff_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->action_buff_spell_q[state][valid[i]] >
+            l->action_buff_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+int pick_bonus_action_buff_spell(struct QLearner *l, int state, const int *valid, int num_valid) {
+    if (!l->frozen) {
+        double roll_val = (double)rand() / (double)RAND_MAX;
+        if (roll_val < EPSILON) {
+            return valid[rand() % num_valid];
+        }
+    }
+    int best_idx = 0;
+    for (int i = 1; i < num_valid; i++) {
+        if (l->bonus_action_buff_spell_q[state][valid[i]] >
+            l->bonus_action_buff_spell_q[state][valid[best_idx]]) {
+            best_idx = i;
+        }
+    }
+    return valid[best_idx];
+}
+
+
+
 void initialize_target_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_TARGET_STATES; i++) {
         for (int j = 0; j < NUM_TARGET_CHOICES; j++) {
@@ -230,6 +377,62 @@ void initialize_move_q_table(struct QLearner *l) {
         }
     }
 }
+
+void initialize_action_attack_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_ATTACK_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_ATTACK_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->action_attack_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+void initialize_bonus_action_attack_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_ATTACK_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_ATTACK_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->bonus_action_attack_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+void initialize_action_heal_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_HEALING_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_HEALING_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->action_heal_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+void initialize_bonus_action_heal_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_HEALING_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_HEALING_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->bonus_action_heal_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+void initialize_action_buff_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_BUFF_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_BUFF_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->action_buff_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+void initialize_bonus_action_buff_spell_q_table(struct QLearner *l) {
+    for (int i = 0; i < NUM_BUFF_SPELL_STATES; i++) {
+        for (int j = 0; j < NUM_BUFF_SPELL_ACTIONS; j++) {
+            // set as 1s so the agent actually tries things
+            l->bonus_action_buff_spell_q[i][j] = 1.0;
+        }
+    }
+}
+
+
 
 void update_target_q(struct QLearner *l, int state, int action, int next_state, double reward) {
     if (l->frozen) {
@@ -301,6 +504,92 @@ void update_move_q(struct QLearner *l, int state, int action, int next_state, do
     double target = reward + GAMMA * max_next;
     l->move_q[state][action] += ALPHA * (target - l->move_q[state][action]);
 }
+
+void update_action_attack_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->action_attack_spell_q[next_state][0];
+    for (int i = 1; i < NUM_ATTACK_SPELL_ACTIONS; i++) {
+        if (l->action_attack_spell_q[next_state][i] > max_next) {
+            max_next = l->action_attack_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->action_attack_spell_q[state][action] += ALPHA * (target - l->action_attack_spell_q[state][action]);
+}
+
+void update_bonus_action_attack_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->bonus_action_attack_spell_q[next_state][0];
+    for (int i = 1; i < NUM_ATTACK_SPELL_ACTIONS; i++) {
+        if (l->bonus_action_attack_spell_q[next_state][i] > max_next) {
+            max_next = l->bonus_action_attack_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->bonus_action_attack_spell_q[state][action] += ALPHA * (target - l->bonus_action_attack_spell_q[state][action]);
+}
+
+void update_action_heal_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->action_heal_spell_q[next_state][0];
+    for (int i = 1; i < NUM_HEALING_SPELL_ACTIONS; i++) {
+        if (l->action_heal_spell_q[next_state][i] > max_next) {
+            max_next = l->action_heal_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->action_heal_spell_q[state][action] += ALPHA * (target - l->action_heal_spell_q[state][action]);
+}
+
+void update_bonus_action_heal_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->bonus_action_heal_spell_q[next_state][0];
+    for (int i = 1; i < NUM_HEALING_SPELL_ACTIONS; i++) {
+        if (l->bonus_action_heal_spell_q[next_state][i] > max_next) {
+            max_next = l->bonus_action_heal_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->bonus_action_heal_spell_q[state][action] += ALPHA * (target - l->bonus_action_heal_spell_q[state][action]);
+}
+
+void update_action_buff_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->action_buff_spell_q[next_state][0];
+    for (int i = 1; i < NUM_BUFF_SPELL_ACTIONS; i++) {
+        if (l->action_buff_spell_q[next_state][i] > max_next) {
+            max_next = l->action_buff_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->action_buff_spell_q[state][action] += ALPHA * (target - l->action_buff_spell_q[state][action]);
+}
+
+void update_bonus_action_buff_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
+    if (l->frozen) {
+        return;
+    }
+    double max_next = l->bonus_action_buff_spell_q[next_state][0];
+    for (int i = 1; i < NUM_BUFF_SPELL_ACTIONS; i++) {
+        if (l->bonus_action_buff_spell_q[next_state][i] > max_next) {
+            max_next = l->bonus_action_buff_spell_q[next_state][i];
+        }
+    }
+    double target = reward + GAMMA * max_next;
+    l->bonus_action_buff_spell_q[state][action] += ALPHA * (target - l->bonus_action_buff_spell_q[state][action]);
+}
+
+
 
 int encode_target_state(const struct CharacterSheet *me, struct CharacterSheet **combatants, int combatant_count) {
     int my_hp = hp_bucket(me);
@@ -384,10 +673,16 @@ int encode_attack_state(const struct CharacterSheet *me, const struct CharacterS
     } else {
         enemy_prone = 0;
     }
+    int buffed = 0;
+    if (me->buff_count > 0) {
+        buffed = 1;
+    }
+
     int state = my_hp;
     state = state * 3 + their_hp;
     state = state * 4 + dist;
     state = state * 2 + enemy_prone;
+    state = state * 2 + buffed;
     return state;
 }
 
@@ -415,6 +710,11 @@ int encode_bonus_action_state(const struct CharacterSheet *me, const struct Char
         able_to_cast_spells = 1;
     }
 
+    int buffed = 0;
+    if (me->buff_count > 0) {
+        buffed = 1;
+    }
+
 
     int state = my_hp;
     state = state * 3 + their_hp;
@@ -422,6 +722,7 @@ int encode_bonus_action_state(const struct CharacterSheet *me, const struct Char
     state = state * 2 + enemy_prone;
     state = state * 2 + dis;
     state = state * 2 + able_to_cast_spells;
+    state = state * 2 + buffed;
     return state;
 }
 
@@ -443,23 +744,97 @@ int encode_move_state(const struct CharacterSheet *me, const struct CharacterShe
     return state;
 }
 
+int encode_attack_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
+    int my_hp = hp_bucket(me);
+    int their_hp = hp_bucket(them);
+    int dist = dist_bucket(me, them);
+    int slots = spell_slot_bucket(me);
+    int buffed = 0;
+    if (me->buff_count > 0) {
+        buffed = 1;
+    }
+    
+    int state = my_hp;
+    state = state * 3 + their_hp;
+    state = state * 4 + dist;
+    state = state * 3 + slots;
+    state = state * 2 + buffed;
+    return state;
+}
+
+int encode_heal_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *ally) {
+    int my_hp = hp_bucket(me);
+    int ally_hp = hp_bucket_alive(ally);
+    int ally_dist = dist_bucket(me, ally);
+    int slots = spell_slot_bucket(me);
+
+    int state = my_hp;
+    state = state * 4 + ally_hp;
+    state = state * 4 + ally_dist;
+    state = state * 3 + slots;
+    return state;
+}
+
+int encode_buff_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *ally, struct CharacterSheet **combatants, int combatant_count) {
+    int my_hp = hp_bucket(me);
+    int ally_hp = hp_bucket_alive(ally);
+    int ally_dist = dist_bucket(me, ally);
+    int slots = spell_slot_bucket(me);
+    int enemies_remaining = enemies_remaining_bucket(me, combatants, combatant_count);
+
+    int state = my_hp;
+    state = state * 4 + ally_hp;
+    state = state * 4 + ally_dist;
+    state = state * 3 + slots;
+    state = state * 3 + enemies_remaining;
+    return state;
+}
+
+
+
+double compute_turn_reward(int hp_me_before, int hp_me_after, int hp_them_before, int hp_them_after, int hp_ally_before, int hp_ally_after, bool kill, bool died) {
+    double reward = 0.0;
+    reward += (double)(hp_them_before - hp_them_after);   // damage dealt
+    reward -= (double)(hp_me_before - hp_me_after);       // damage taken
+    reward += (double)(hp_ally_after - hp_ally_before);   // damage healed
+    if (kill) {
+        reward += 10.0;
+    }
+    if (died) {
+        reward -= 10.0;
+    }
+    return reward;
+}
+
 int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct CharacterSheet *lowest_ally, struct CharacterSheet *target, struct CharacterSheet **combatants, int count) {
     int state = encode_action_order_state(actor, target);
     int action_index = pick_action_order(l, state);
 
     int hp_before_me = actor->hp;
     int hp_before_them = target->hp;
+    int hp_before_ally = 0;
+    if (lowest_ally != NULL) {
+        hp_before_ally = lowest_ally->hp;
+    }
+    bool kill = false;
+    bool died = false;
 
     int actionorder = ACTION_ORDERS[action_index];
     act(actionorder, actor, target, lowest_ally, l, combatants, count);
 
-    double reward = (double)(hp_before_them - target->hp) - (double)(hp_before_me - actor->hp);
+    int hp_after_ally = 0;
+    if (lowest_ally != NULL) {
+        hp_after_ally = lowest_ally->hp;
+    }
 
     if (target->hp < 1) {
-        reward += 10.0;
-    } else if (actor->hp < 1) {
-        reward -= 10.0;
+        kill = true;
     }
+    if (actor->hp < 1) {
+        died = true;
+    }
+
+    double reward = compute_turn_reward(hp_before_me, actor->hp, hp_before_them, target->hp, hp_before_ally, hp_after_ally, kill, died);
 
     int next_state = encode_action_order_state(actor, target);
     update_action_order_q(l, state, action_index, next_state, reward);

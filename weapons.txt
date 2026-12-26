@@ -3,6 +3,7 @@ damage_die_num
 damage_die_type
 versatile_die_num
 versatile_die_type
+damage_bonus
 damage_type
 melee_range
 distance_range
@@ -11,6 +12,7 @@ properties
 club
 1
 4
+0
 0
 0
 bludgeoning
@@ -23,6 +25,7 @@ dagger
 4
 0
 0
+0
 piercing
 5
 20
@@ -31,6 +34,7 @@ finesse
 handaxe
 1
 6
+0
 0
 0
 slashing
@@ -43,6 +47,7 @@ mace
 6
 0
 0
+0
 bludgeoning
 5
 0
@@ -53,6 +58,7 @@ quarterstaff
 6
 1
 8
+0
 bludgeoning
 5
 0
@@ -63,6 +69,7 @@ spear
 6
 1
 8
+0
 piercing
 5
 20
@@ -73,6 +80,7 @@ battleaxe
 8
 1
 10
+0
 slashing
 5
 0
@@ -81,6 +89,7 @@ versatile
 greataxe
 1
 12
+0
 0
 0
 slashing
@@ -93,6 +102,7 @@ longsword
 8
 1
 10
+0
 slashing
 5
 0
@@ -101,6 +111,7 @@ versatile
 rapier
 1
 8
+0
 0
 0
 piercing
@@ -113,6 +124,7 @@ scimitar
 6
 0
 0
+0
 slashing
 5
 0
@@ -121,6 +133,7 @@ finesse
 shortsword
 1
 6
+0
 0
 0
 slashing
@@ -133,6 +146,7 @@ shield
 4
 0
 0
+0
 bludgeoning
 5
 0
@@ -141,6 +155,7 @@ none
 large greataxe
 3
 12
+0
 0
 0
 slashing
@@ -153,6 +168,7 @@ chimera bite
 6
 0
 0
+0
 piercing
 5
 0
@@ -161,6 +177,7 @@ none
 chimera horns
 1
 12
+0
 0
 0
 bludgeoning
@@ -173,6 +190,7 @@ chimera claws
 6
 0
 0
+0
 slashing
 5
 0
@@ -181,6 +199,7 @@ none
 hand crossbow
 1
 6
+0
 0
 0
 piercing
@@ -193,6 +212,7 @@ heavy crossbow
 10
 0
 0
+0
 piercing
 5
 100
@@ -203,7 +223,19 @@ spine
 10
 0
 0
+0
 slashing
 10
+0
+finesse
+
+scythe
+6
+8
+0
+0
+0
+slashing
+30
 0
 finesse

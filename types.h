@@ -4,9 +4,9 @@
 #include <stdbool.h>
 
 // array placeholders
-#define MAX_NAME_LEN 50
-#define MAX_LIST_LEN 256
-#define READ_BUFFER_SIZE 1024
+#define MAX_NAME_LEN 100
+#define MAX_LIST_LEN 512
+#define READ_BUFFER_SIZE 4096
 
 // combat
 #define MAX_COMBATANTS 20
@@ -15,7 +15,7 @@
 #define DEFAULT_MELEE_RANGE 5
 
 // map
-#define DEFAULT_MAP_SIZE 120
+#define DEFAULT_MAP_SIZE 200
 
 // q-learning parameters
 #define EPSILON 0.1
@@ -23,10 +23,14 @@
 #define GAMMA 0.95
 
 // spells
+#define NUM_SPELL_SLOTS 10
 #define SPELL_ATTACK 1
 #define SPELL_HEALING 2
 #define SPELL_BUFF 3
-#define MAX_SPELLS 32
+#define MAX_SPELLS 128
+#define BUFF_CAST_REWARD 1.0
+#define MAX_ACTIVE_BUFFS 4
+#define MAX_BUFF_STATS 4
 
 // targeting
 #define NUM_TARGET_STATES (3 * 4 * 4 * 4 * 4) // my hp (3) * enemy 0 hp (4) * enemy 0 dist (4) * enemy 1 hp (4) * enemy 1 dist (4)
@@ -37,16 +41,28 @@
 #define NUM_ACTION_ORDER_CHOICES 6 // 123, 132, etc.
 
 // attack states & actions
-#define NUM_ATTACK_STATES (3 * 3 * 4 * 2) // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
+#define NUM_ATTACK_STATES (3 * 3 * 4 * 2 * 2) // my hp (3) * their hp (3) * distance (4) * enemy_prone (2) * buffed (2)
 #define NUM_ATTACK_ACTIONS 6 // weapon, shove, dash, dodge, spell, disengage
 
 // bonus states & actions
-#define NUM_BONUS_ACTION_STATES (3 * 3 * 4 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (4) * disengaging (2) * enemy_prone(2) * can_cast_spells(2)
+#define NUM_BONUS_ACTION_STATES (3 * 3 * 4 * 2 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (4) * disengaging (2) * enemy_prone (2) * can_cast_spells (2)  * buffed (2)
 #define NUM_BONUS_ACTIONS 5 // spell, off-hand, potion, (disengage, dash)
 
 // move states & actions
 #define NUM_MOVE_STATES (3 * 3 * 4 * 2)  // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
 #define NUM_MOVE_ACTIONS 4 // move towards, move away, move to lowest hp ally, stay put
+
+// attack spell states and actions
+#define NUM_ATTACK_SPELL_STATES (3 * 3 * 4 * 3 * 2) // my hp (3) * their hp (3) * distance (4) * slots (3) * buffed (2)
+#define NUM_ATTACK_SPELL_ACTIONS MAX_SPELLS
+
+// healing spell states and actions
+#define NUM_HEALING_SPELL_STATES (3 * 4 * 4 * 3) // my hp (3) * ally hp (4) * distance (4) * slots (3)
+#define NUM_HEALING_SPELL_ACTIONS MAX_SPELLS
+
+// buff spell states and actions
+#define NUM_BUFF_SPELL_STATES (3 * 4 * 4 * 3 * 3) // my hp (3) * ally hp (4) * distance (4) * slots (3) * enemies_remaining (3)
+#define NUM_BUFF_SPELL_ACTIONS MAX_SPELLS
 
 struct QLearner;
 
@@ -88,6 +104,9 @@ struct CharacterSheet {
     bool disengaging;
     bool within_melee;
 
+    // spell_effect
+    bool vitriolic_sphere_saved;
+
     // stat tracking
     int num_weapon_attacks;
     int num_weapon_hits;
@@ -98,6 +117,11 @@ struct CharacterSheet {
     int num_go_to_ally;
     int num_go_away_from_enemy;
     int num_stay_put;
+    int damage_dealt;
+    int damage_taken;
+    int healing_done;
+    int buffs_cast;
+    int buff_bonus_damage; // damage done thanks to buffs
 
 
     // learning
@@ -108,6 +132,9 @@ struct CharacterSheet {
     bool concentrating;
     char concentrating_on[MAX_LIST_LEN];
     int concentration_turns_remaining;
+    int buff_count;
+    char active_buffs[MAX_ACTIVE_BUFFS][MAX_NAME_LEN];
+    int active_buff_turns[MAX_ACTIVE_BUFFS];
 
     // rogue stuff
     bool ally_nearby;
@@ -117,7 +144,7 @@ struct CharacterSheet {
     char resistances[MAX_LIST_LEN];
     char weapons[MAX_LIST_LEN];
     char spells[MAX_LIST_LEN];
-    int spell_slots[10];
+    int spell_slots[NUM_SPELL_SLOTS];
     char items[MAX_LIST_LEN];
 
     int x;
@@ -130,6 +157,7 @@ struct Weapon {
     int damage_die_type;
     int versatile_die_num;
     int versatile_die_type;
+    int damage_bonus;
     char damage_type[MAX_NAME_LEN];
     int melee_range;
     int distance_range;
@@ -155,11 +183,13 @@ struct Spell {
     int healing_die_type;
     int healing_bonus;
 
-    char buff_stat[MAX_NAME_LEN];
-    int buff_amount;
+    char buff_stats[MAX_BUFF_STATS][MAX_NAME_LEN];
+    int buff_amounts[MAX_BUFF_STATS];
+    int buff_stat_count;
 
     int spell_duration; // 0 = none, > 0 = spell duration in number of rounds
     int damage_radius; // radius around the point of damage that is affected
+    char shape[20]; // circle or cone
     int concentration; // 0 = no concentration, > 0 = concentration in number of rounds
     int reaction_trigger; // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
 };

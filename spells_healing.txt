@@ -1,35 +1,38 @@
-name
-type // attack, buff, healing
-level
-casting_time // 1 = action, 2 = bonus action, 3 = reaction
-range
-healing_die_num
-healing_die_type
-healing_bonus
-spell_duration
-concentration
-reaction_trigger // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
+# Cure wounds — touch, 1d8+2 healing
+name=cure wounds
+type=2
+level=1
+casting_time=1
+range=-1
+healing_die_num=1
+healing_die_type=8
+healing_bonus=2
+spell_duration=0
+concentration=0
+reaction_trigger=0
 
-cure wounds
-2
-1
-1
--1
-1
-8
-2
-0
-0
-0
+# Healing word — 60 ft, bonus action, 1d4+2 healing
+name=healing word
+type=2
+level=1
+casting_time=2
+range=60
+healing_die_num=1
+healing_die_type=4
+healing_bonus=2
+spell_duration=0
+concentration=0
+reaction_trigger=0
 
-healing word
-2
-1
-2
-60
-1
-4
-2
-0
-0
-0
+# Lay on hands — special-cased in cast_healing_spell for paladins
+name=lay on hands
+type=2
+level=9
+casting_time=1
+range=-1
+healing_die_num=0
+healing_die_type=0
+healing_bonus=0
+spell_duration=0
+concentration=0
+reaction_trigger=0

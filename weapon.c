@@ -36,6 +36,11 @@ int read_weapon(FILE *file, struct Weapon *weapon) {
         return 0;
     }
 
+    // damage bonus
+    if (!read_int_field(file, &weapon->damage_bonus)) {
+        return 0;
+    }
+
     // damage type
     if (!read_string_field(file, weapon->damage_type, sizeof(weapon->damage_type))) {
         return 0;

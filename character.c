@@ -106,6 +106,9 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->disengaging = false;
     sheet->within_melee = false;
 
+    // spell effect
+    sheet->vitriolic_sphere_saved = true;
+
     // stat tracking
     sheet->num_weapon_attacks = 0;
     sheet->num_weapon_hits = 0;
@@ -116,6 +119,11 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->num_go_to_ally = 0;
     sheet->num_go_away_from_enemy = 0;
     sheet->num_stay_put = 0;
+    sheet->damage_dealt = 0;
+    sheet->damage_taken = 0;
+    sheet->healing_done = 0;
+    sheet->buffs_cast = 0;
+    sheet->buff_bonus_damage = 0; // damage done thanks to buffs
 
     // spells
     sheet->concentrating = false;
@@ -123,6 +131,12 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     if (!read_string_field(file, sheet->concentrating_on, sizeof(sheet->concentrating_on))) {
         return 0;
     }
+    sheet->buff_count = 0;
+    for (int i = 0; i < MAX_ACTIVE_BUFFS; i++) {
+        sheet->active_buffs[i][0] = '\0';
+        sheet->active_buff_turns[i] = 0;
+    }
+    
 
     // rogue stuff
     sheet->ally_nearby = true; // change this later
@@ -154,7 +168,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     }
 
     // spell slots (index 0 unused, 1-9 = spell levels)
-    if (!read_int_list(file, sheet->spell_slots, 10)) {
+    if (!read_int_list(file, sheet->spell_slots, NUM_SPELL_SLOTS)) {
         return 0;
     }
 

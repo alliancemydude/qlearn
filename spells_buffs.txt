@@ -1,19 +1,67 @@
-name
-type // attack, healing, or buff
-level // 0 for cantrip, 1-9 for spell level
-casting_time // 1 = action, 2 = bonus action, 3 = reaction
-range // -1 = touch, 0 = self, > 0 = distance in feet
-buff_stat
-buff_amount
-concentration // 0 = no concentration, > 0 = concentration in number of rounds
-reaction_trigger // 0 = none, 1 = hit, 2 = damaged, 3 = spell cast
+# Thunderous smite: bonus action, adds damage to next weapon hit (average damage added)
+name=thunderous smite
+type=3
+level=2
+casting_time=2
+range=0
+buff_stat=weapon_damage
+buff_amount=7
+spell_duration=10
+concentration=1
+reaction_trigger=0
 
-thunderous smite
-1
-2
-2
-0
-none
-0
-10
-0
+# Bless: action, buffs all players in party (of size 6 total, at level 3) with 1d4 to attack rolls or saving throws (saving throws not done yet)
+name=bless
+type=3
+level=3
+casting_time=1
+range=30
+buff_stat=weapon_attack
+buff_amount=2
+buff_stat=weapon_damage
+buff_amount=0
+spell_duration=10
+concentration=1
+reaction_trigger=0
+
+# Divine favor: bonus action, adds 1d4 radiant damage to each weapon hit
+name=divine favor
+type=3
+level=1
+casting_time=2
+range=0
+buff_stat=weapon_attack
+buff_amount=0
+buff_stat=weapon_damage
+buff_amount=2
+spell_duration=10
+concentration=1
+reaction_trigger=0
+
+# Shield of faith: bonus action, adds +2 ac
+name=shield of faith
+type=3
+level=1
+casting_time=2
+range=60
+buff_stat=ac
+buff_amount=2
+buff_stat=weapon_damage
+buff_amount=0
+spell_duration=10
+concentration=1
+reaction_trigger=0
+
+# Magic weapon: +1 bonus to attack rolls & damage rolls
+name=magic weapon
+type=3
+level=2
+casting_time=2
+range=-1
+buff_stat=weapon_attack
+buff_amount=1
+buff_stat=weapon_damage
+buff_amount=1
+spell_duration=600
+concentration=1
+reaction_trigger=0

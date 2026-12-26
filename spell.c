@@ -2,6 +2,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <math.h>
+#include <stdlib.h>
 #include "spell.h"
 #include "util.h"
 #include "types.h"
@@ -37,6 +39,172 @@ bool can_cast_spells(const struct CharacterSheet *attacker, int casting_time) {
     }
     return castable_count > 0;
 }
+
+bool can_cast_spells_of_type(const struct CharacterSheet *attacker, int casting_time, int spell_type) {
+    int total = count_list_items(attacker->spells);
+    for (int i = 0; i < total; i++) {
+        char spell_name[MAX_NAME_LEN];
+        get_list_item(attacker->spells, i, spell_name, sizeof(spell_name));
+        struct Spell spell;
+        if (!find_spell(spell_name, &spell)) {
+            continue;
+        }
+        if (spell.type != spell_type) {
+            continue;
+        }
+        if (spell.casting_time != casting_time) {
+            continue;
+        }
+        if (spell.level > 0 && attacker->spell_slots[spell.level] <= 0) {
+            continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+void cast_learned_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, int action_type, struct QLearner *learner, int count, 
+    struct CharacterSheet **combatants) {
+    int valid_ids[MAX_SPELLS];
+    int num_valid = 0;
+    get_valid_spell_ids(attacker, SPELL_ATTACK, action_type, valid_ids, &num_valid);
+    if (num_valid == 0) {
+        return;
+    }
+
+    int state = encode_attack_spell_state(attacker, defender);
+    int hp_me_before = attacker->hp;
+    int hp_them_before = defender->hp;
+    bool kill = false;
+    bool died = false;
+
+    int chosen_id;
+    if (action_type == 1) {
+        chosen_id = pick_action_attack_spell(learner, state, valid_ids, num_valid);
+    } else {
+        chosen_id = pick_bonus_action_attack_spell(learner, state, valid_ids, num_valid);
+    }
+    
+
+    struct Spell spell = spell_table[chosen_id];
+    cast_attack_spell(attacker, defender, &spell, count, combatants);
+
+    // reward
+    if (defender->hp < 1) {
+        kill = true;
+    }
+    if (attacker->hp < 1) {
+        died = true;
+    }
+    double reward = compute_turn_reward(hp_me_before, attacker->hp, hp_them_before, defender->hp, 0, 0, kill, died);
+
+    int next_state = encode_attack_spell_state(attacker, defender);
+
+    if (action_type == 1) {
+        update_action_attack_spell_q(learner, state, chosen_id, next_state, reward);
+    } else {
+        update_bonus_action_attack_spell_q(learner, state, chosen_id, next_state, reward);
+    }
+}
+
+void cast_learned_heal_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, int action_type, struct QLearner *learner, int count, 
+    struct CharacterSheet **combatants) {
+    (void)count;
+    (void)combatants;
+    if (lowest_ally == NULL || lowest_ally->hp < 1) {
+        return;
+    }
+
+    int valid_ids[MAX_SPELLS];
+    int num_valid = 0;
+    get_valid_spell_ids(attacker, SPELL_HEALING, action_type, valid_ids, &num_valid);
+    if (num_valid == 0) {
+        return;
+    }
+
+    int state = encode_heal_spell_state(attacker, lowest_ally);
+    int hp_me_before = attacker->hp;
+    int hp_ally_before = 0;
+    if (lowest_ally != NULL) {
+        hp_ally_before = lowest_ally->hp;
+    }
+    bool died = false;
+
+    int chosen_id;
+    if (action_type == 1) {
+        chosen_id = pick_action_heal_spell(learner, state, valid_ids, num_valid);
+    } else {
+        chosen_id = pick_bonus_action_heal_spell(learner, state, valid_ids, num_valid);
+    }
+
+    struct Spell spell = spell_table[chosen_id];
+    cast_healing_spell(attacker, lowest_ally, &spell);
+
+    double reward = compute_turn_reward(hp_me_before, attacker->hp, 0, 0, hp_ally_before, lowest_ally->hp, false, died);
+
+    int next_state = encode_heal_spell_state(attacker, lowest_ally);
+    
+    if (action_type == 1) {
+        update_action_heal_spell_q(learner, state, chosen_id, next_state, reward);
+    } else {
+        update_bonus_action_heal_spell_q(learner, state, chosen_id, next_state, reward);
+    }
+}
+
+void cast_learned_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, int action_type, struct QLearner *learner, int count,
+    struct CharacterSheet **combatants) {
+        (void)count;
+        (void)combatants;
+        if (lowest_ally == NULL || lowest_ally->hp < 1) {
+            return;
+        }
+
+        int valid_ids[MAX_SPELLS];
+        int num_valid = 0;
+        get_valid_spell_ids(attacker, SPELL_BUFF, action_type, valid_ids, &num_valid);
+        if (num_valid == 0) {
+            return;
+        }
+
+        int provisional_state = encode_buff_spell_state(attacker, lowest_ally, combatants, count);
+
+        int chosen_id;
+        if (action_type == 1) {
+            chosen_id = pick_action_buff_spell(learner, provisional_state, valid_ids, num_valid);
+        } else {
+            chosen_id = pick_bonus_action_buff_spell(learner, provisional_state, valid_ids, num_valid);
+        }
+
+        struct Spell spell = spell_table[chosen_id];
+
+        struct CharacterSheet *buff_target;
+        if (spell.range == 0) {
+            buff_target = attacker; // self-buff
+        } else {
+            buff_target = lowest_ally; // ally-buff
+        }
+
+        int state = encode_buff_spell_state(attacker, buff_target, combatants, count);
+
+        // note the current status of buffs on the target
+        int first_buff_count = buff_target->buff_count;
+
+        cast_buff_spell(attacker, buff_target, &spell, count, combatants);
+
+        // give a reward no matter what, if a buff is applied
+        double reward = 0.0;
+        if (buff_target->buff_count > first_buff_count) {
+            reward += BUFF_CAST_REWARD;
+        }
+
+        int next_state = encode_buff_spell_state(attacker, buff_target, combatants, count);
+
+        if (action_type == 1) {
+            update_action_buff_spell_q(learner, state, chosen_id, next_state, reward);
+        } else {
+            update_bonus_action_buff_spell_q(learner, state, chosen_id, next_state, reward);
+        }
+    }
 
 void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type, int count,
     struct CharacterSheet **combatants) {
@@ -84,66 +252,10 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         cast_attack_spell(attacker, defender, &spell, count, combatants);
     } else if (spell.type == SPELL_HEALING) {
         cast_healing_spell(attacker, lowest_ally, &spell);
-    }
-    // add buff spells later
-    
-}
-
-void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell) {
-    if (lowest_ally == NULL) {
-        return;
+    } else if (spell.type == SPELL_BUFF) {
+        cast_buff_spell(attacker, lowest_ally, &spell, count, combatants);
     }
     
-    // leveled spells need a slot at their level
-    if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
-        if (verbose_mode) {
-            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
-        }
-        return;
-    }
-
-    // calculate distance and available spells
-    int dist = get_distance(attacker, lowest_ally);
-    int effective_range = spell->range;
-    if (spell->range == -1) {
-        effective_range = DEFAULT_MELEE_RANGE;
-    } else if (effective_range == 0) {
-        effective_range = DEFAULT_MAP_SIZE;
-    }
-
-    if (dist > effective_range) {
-        if (verbose_mode) {
-            printf("%s is out of range of a healing spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
-        }
-        return;
-    }
-
-    // remove a spell slot
-    if (spell->level > 0) {
-        attacker->spell_slots[spell->level]--;
-    }
-
-    if (verbose_mode) {
-        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
-    }
-
-    // heal the ally for the amount
-    for (int i = 0; i < spell->healing_die_num; i++) {
-        int die_type = spell->healing_die_type;
-        lowest_ally->hp += roll(die_type);
-    }
-    lowest_ally->hp += spell->healing_bonus;
-    // prevent healing overflow
-    if (lowest_ally->hp > lowest_ally->max_hp) {
-        lowest_ally->hp = lowest_ally->max_hp;
-    }
-
-    // set concentration
-    if (spell->concentration > 0) {
-        attacker->concentrating = true;
-        attacker->concentration_turns_remaining = spell->concentration;
-        strcpy(attacker->concentrating_on, spell->name);
-    }
 }
 
 void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell, int count, 
@@ -200,10 +312,47 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     int damage = 0;
     if (spell->requires_attack_roll) {
         for (int j = 0; j < spell->num_attacks; j++) {
-            // make an attack roll
             int d20 = roll(20);
-            int attack_roll = d20 + spell_mod + attacker->proficiency_bonus;
-            if (attack_roll < defender->ac + defender->ac_bonus) {
+
+            // do advantage/disadvantage logic
+            bool has_advantage = false;
+            bool has_disadvantage = false;
+            if (defender->dodging) {
+                has_disadvantage = true;
+            }
+            if (defender->prone) {
+                has_advantage = true;
+            }
+            if (attacker->prone) {
+                has_disadvantage = true;
+            }
+            struct CharacterSheet *closest_enemy = find_nearest_enemy(combatants, count, attacker);
+            if (closest_enemy != NULL && get_distance(attacker, closest_enemy) <= 5) {
+                has_disadvantage = true;
+            }
+            if (has_advantage && has_disadvantage) {
+                // cancel out, turn both off
+                has_advantage = false;
+                has_disadvantage = false;
+            } else if (has_advantage) {
+                int extra = roll(20);
+                if (extra > d20) {
+                    d20 = extra;
+                }
+            } else if (has_disadvantage) {
+                int extra = roll(20);
+                if (extra < d20) {
+                    d20 = extra;
+                }
+            }
+
+            // make an attack roll
+            int attack_roll = d20 + spell_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "spell_attack");
+
+            // get defender AC
+            int effective_ac = defender->ac + defender->ac_bonus + get_buff_bonus(defender, "ac");
+
+            if (attack_roll < effective_ac) {
                 if (verbose_mode) {
                     printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
                 }
@@ -232,27 +381,70 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                     damage += roll(spell->damage_die_type);
                 }
             }
+
+            if (damage > 0) {
+                attacker->num_spell_hits++;
+                defender->hp -= damage;
+                attacker->damage_dealt += damage;
+                check_reaction_damaged(attacker, defender, count, combatants);
+            }
         }
         
     } else {
         // save spell
-        int save_dc = 8 + spell_mod + attacker->proficiency_bonus;
+        int save_dc = 8 + spell_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "spell_dc");
 
         // determine creatures in range of the spell (for now, only circles)
         struct CharacterSheet *in_spell[MAX_COMBATANTS];
         int adjacent_count = 0;
         for (int i = 0; i < count; i++) {
+            if (spell->damage_radius == 0) {
+                // no radius, no adjacent damage
+                continue;
+            }
             if (combatants[i]->hp < 1) {
                 continue;
             }
-            if (get_distance(defender, combatants[i]) <= spell->damage_radius) {
-                in_spell[adjacent_count++] = combatants[i];
+            if (strcmp(spell->shape, "circle") == 0) {
+                if (get_distance(defender, combatants[i]) <= spell->damage_radius) {
+                    in_spell[adjacent_count++] = combatants[i];
+                }
+            }
+            if (strcmp(spell->shape, "cone") == 0) {
+                // direction from caster toward the target
+                double ax = (double)(defender->x - attacker->x);
+                double ay = (double)(defender->y - attacker->y);
+                double alen = sqrt(ax * ax + ay * ay);
+
+                if (alen < 1e-6) {
+                    // target is on top of caster, so +x as the axis
+                    ax = 1.0;
+                    ay = 0.0;
+                } else {
+                    ax /= alen;
+                    ay /= alen;
+                }
+                // cones are quarter circles
+                double half_angle = atan(0.5);
+                double len = (double)spell->damage_radius; // cone length is stored in damage radius
+
+                for (int i = 0; i < count; i++) {
+                    if (combatants[i]->hp < 1) {
+                        continue;
+                    }
+                    if (point_in_cone(attacker, combatants[i], ax, ay, len, half_angle)) {
+                        if (adjacent_count < MAX_COMBATANTS) {
+                            in_spell[adjacent_count++] = combatants[i];
+                        }
+                    }
+                }
             }
         }
 
         // get all creatures making the save
         for (int i = 0; i < adjacent_count; i++) {
             struct CharacterSheet *enemy = in_spell[i];
+            int damage = 0; // reset damage per target
             int save_bonus = save_bonus_for_ability(enemy, spell->save_ability);
             int save_roll = roll(20) + save_bonus;
 
@@ -272,7 +464,7 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             }
 
             // calculate damage
-            for (int i = 0; i < damage_die_num; i++) {
+            for (int d = 0; d < damage_die_num; d++) {
                 damage += roll(spell->damage_die_type);
             }
 
@@ -298,8 +490,6 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 damage = damage / 2;
             }
 
-            attacker->num_spell_hits++;
-
             // set concentration
             if (spell->concentration > 0) {
                 attacker->concentrating = true;
@@ -307,8 +497,18 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 strcpy(attacker->concentrating_on, spell->name);
             }
 
-            enemy->hp -= damage;
-            check_reaction_damaged(attacker, enemy, count, combatants);
+            // spell effect
+            if ((strcmp(spell->name, "vitriolic sphere") == 0) && !saved) {
+                enemy->vitriolic_sphere_saved = false;
+            }
+
+            if (damage > 0) {
+                attacker->num_spell_hits++;
+                enemy->hp -= damage;
+                attacker->damage_dealt += damage;
+                check_reaction_damaged(attacker, enemy, count, combatants);
+            }
+            
 
             if (verbose_mode && damage > 0) {
                 printf("%s was hit by %s's %s for %d %s damage\n", enemy->name, attacker->name, spell->name, damage, spell->damage_type);
@@ -317,6 +517,240 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     }
 
     
+}
+
+void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell) {
+    if (lowest_ally == NULL) {
+        return;
+    }
+
+    if (lowest_ally->hp >= lowest_ally->max_hp) {
+        return;
+    }
+    
+    // leveled spells need a slot at their level
+    if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
+        if (verbose_mode) {
+            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+        }
+        return;
+    }
+
+    // calculate distance and available spells
+    int dist = get_distance(attacker, lowest_ally);
+    int effective_range = spell->range;
+    if (spell->range == -1) {
+        effective_range = DEFAULT_MELEE_RANGE;
+    } else if (effective_range == 0) {
+        effective_range = DEFAULT_MAP_SIZE;
+    }
+
+    if (dist > effective_range) {
+        if (verbose_mode) {
+            printf("%s is out of range of a healing spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+        }
+        return;
+    }
+
+    // remove a spell slot
+    if (spell->level > 0) {
+        attacker->spell_slots[spell->level]--;
+    }
+
+    if (verbose_mode) {
+        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+    }
+
+    // set a baseline for hp
+    int before = lowest_ally->hp;
+
+    // do lay on hands for paladins
+    if (strcmp(attacker->class, "paladin") == 0 && strcmp(spell->name, "lay on hands") == 0) {
+        // for now, lay on hands has 3 casts (each at 1/3 of the lay on hands pool)
+        int healing = (attacker->level * 5) / 3;
+        lowest_ally->hp += healing;
+
+        // prevent healing overflow
+        if (lowest_ally->hp > lowest_ally->max_hp) {
+            lowest_ally->hp = lowest_ally->max_hp;
+        }
+        attacker->healing_done += lowest_ally->hp - before;
+        return;
+    }
+
+    // heal the ally for the amount
+    for (int i = 0; i < spell->healing_die_num; i++) {
+        int die_type = spell->healing_die_type;
+        lowest_ally->hp += roll(die_type);
+    }
+
+    lowest_ally->hp += spell->healing_bonus;
+    // prevent healing overflow
+    if (lowest_ally->hp > lowest_ally->max_hp) {
+        lowest_ally->hp = lowest_ally->max_hp;
+    }
+
+    // subtract overhealing
+    attacker->healing_done += lowest_ally->hp - before;
+
+    // set concentration
+    if (spell->concentration > 0) {
+        attacker->concentrating = true;
+        attacker->concentration_turns_remaining = spell->concentration;
+        strcpy(attacker->concentrating_on, spell->name);
+    }
+}
+
+void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell, int count, 
+    struct CharacterSheet **combatants) {
+    if (lowest_ally == NULL) {
+        return;
+    }
+    
+    // leveled spells need a slot at their level
+    if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
+        if (verbose_mode) {
+            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+        }
+        return;
+    }
+
+    // remove a spell slot
+    if (spell->level > 0) {
+        attacker->spell_slots[spell->level]--;
+    }
+
+    if (verbose_mode) {
+        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+    }
+
+    if (strcmp(spell->name, "bless") == 0) {
+        // do special rules for group buffs (for now, bless)
+        for (int i = 0; i < count; i++) {
+            if (combatants[i] == NULL) {
+                continue;
+            }
+            if (combatants[i]->team != attacker->team) {
+                continue;
+            }
+            if (combatants[i]->hp < 1) {
+                continue;
+            }
+
+            int dist = get_distance(attacker, combatants[i]);
+            int effective_range = spell->range;
+
+            if (dist > effective_range) {
+                continue;
+            }
+
+            // check if the target is being re-buffed
+            bool refreshed = false;
+            for (int b = 0; b < combatants[i]->buff_count; b++) {
+                if (strcmp(combatants[i]->active_buffs[b], spell->name) == 0) {
+                    // refresh duration 
+                    combatants[i]->active_buff_turns[b] = spell->spell_duration;
+                    refreshed = true;
+                    break;
+                }
+            }
+
+            // skip buff application if duration of a spell is being refreshed
+            if (refreshed) {
+                continue;
+            }
+
+            // apply the buff to the target
+            if (combatants[i]->buff_count < MAX_ACTIVE_BUFFS) {
+                int slot = combatants[i]->buff_count;
+                safe_copy(combatants[i]->active_buffs[slot], MAX_NAME_LEN, spell->name);
+                combatants[i]->active_buff_turns[slot] = spell->spell_duration;
+                combatants[i]->buff_count++;
+                attacker->buffs_cast++;
+            }
+        }
+    } else {
+        // otherwise it's a single target buff
+        int dist = get_distance(attacker, lowest_ally);
+        int effective_range = spell->range;
+        if (spell->range == -1) {
+            effective_range = DEFAULT_MELEE_RANGE;
+        } else if (effective_range == 0) {
+            effective_range = DEFAULT_MAP_SIZE;
+        }
+
+        if (dist > effective_range) {
+            if (verbose_mode) {
+                printf("%s is out of range of a buff spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            }
+            return;
+        }
+
+        // check if the target is being re-buffed
+        for (int i = 0; i < lowest_ally->buff_count; i++) {
+            if (strcmp(lowest_ally->active_buffs[i], spell->name) == 0) {
+                // refresh duration 
+                lowest_ally->active_buff_turns[i] = spell->spell_duration;
+                return;
+            }
+        }
+
+        // apply the buff to the target
+        if (lowest_ally->buff_count < MAX_ACTIVE_BUFFS) {
+            int slot = lowest_ally->buff_count;
+            safe_copy(lowest_ally->active_buffs[slot], MAX_NAME_LEN, spell->name);
+            lowest_ally->active_buff_turns[slot] = spell->spell_duration;
+            lowest_ally->buff_count++;
+            attacker->buffs_cast++;
+        }
+    }
+
+    // set concentration
+    if (spell->concentration > 0) {
+        attacker->concentrating = true;
+        attacker->concentration_turns_remaining = spell->concentration;
+        strcpy(attacker->concentrating_on, spell->name);
+    }
+}
+
+int spell_id_of(const char *name) {
+    for (int i = 0; i < spell_count; i++)
+        if (strcmp(spell_table[i].name, name) == 0) {
+            return i;
+        }
+    return -1;
+}
+
+void get_valid_spell_ids(const struct CharacterSheet *attacker, int spell_type, int casting_time, int *valid_ids, int *num_valid) {
+    *num_valid = 0;
+    int total = count_list_items(attacker->spells);
+    for (int i = 0; i < total; i++) {
+        if (*num_valid >= MAX_SPELLS) {
+            break;
+        }
+
+        char name[MAX_NAME_LEN];
+        get_list_item(attacker->spells, i, name, sizeof(name));
+        struct Spell sp;
+        if (!find_spell(name, &sp)) {
+            continue;
+        }
+        if (sp.type != spell_type) {
+            continue;
+        }
+        if (sp.casting_time != casting_time) {
+            continue;
+        }
+        if (sp.level > 0 && attacker->spell_slots[sp.level] <= 0) {
+            continue;
+        }
+
+        int id = spell_id_of(name);
+        if (id < 0) {
+            continue;
+        }
+        valid_ids[(*num_valid)++] = id;
+    }
 }
 
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *)) {
@@ -349,146 +783,145 @@ int load_all_spells(void) {
     return 1;
 }
 
-int read_attack_spell(FILE *file, struct Spell *spell) {
+char *trim(char *s) {
+    while (*s == ' ' || *s == '\t') {
+        s++;
+    }
+    char *end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t')) {
+        end--;
+    }
+    *end = '\0';
+    return s;
+}
+
+int read_spell(FILE *file, struct Spell *spell, const char **recognized) {
+    // sensible defaults
+    memset(spell, 0, sizeof(*spell));
+    safe_copy(spell->shape, sizeof(spell->shape), "none");
+    safe_copy(spell->save_ability, sizeof(spell->save_ability), "none");
+    safe_copy(spell->damage_type, sizeof(spell->damage_type), "none");
+    safe_copy(spell->name, sizeof(spell->name), "");
+
     char line[READ_BUFFER_SIZE];
+    int fields_seen = 0;
 
-    // Skip blank lines
-    if (!read_line(file, line, sizeof(line))) return 0;
-    while (line[0] == '\0') {
-        if (!read_line(file, line, sizeof(line))) return 0;
-    }
-    safe_copy(spell->name, sizeof(spell->name), line);
+    while (read_line(file, line, sizeof(line))) {
+        if (line[0] == '\0') {
+            // blank line: end of spell if we've seen fields
+            if (fields_seen > 0) {
+                break;
+            }
+            continue;   // skip leading blanks
+        }
 
-    if (!read_int_field(file, &spell->type)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->level)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->casting_time)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->range)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->num_attacks)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->damage_die_num)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->damage_die_type)) {
-        return 0;
-    }
-    if (!read_string_field(file, spell->damage_type, sizeof(spell->damage_type))) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->requires_attack_roll)) {
-        return 0;
-    }
-    if (!read_string_field(file, spell->save_ability, sizeof(spell->save_ability))) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->half_on_save)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->spell_duration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->damage_radius)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->concentration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->reaction_trigger)) {
-        return 0;
+        char *eq = strchr(line, '=');
+        if (eq == NULL) {
+            continue;   // comment or junk line
+        }
+        *eq = '\0';
+        char *key = trim(line);
+        char *val = trim(eq + 1);
+
+        if (recognized != NULL) {
+            int known = 0;
+            for (int i = 0; recognized[i] != NULL; i++) {
+                if (strcmp(key, recognized[i]) == 0) {
+                    known = 1;
+                    break;
+                }
+            }
+            if (!known) {
+                printf("Warning: unknown spell key '%s' (ignored)\n", key);
+                continue;
+            }
+        }
+
+        if (strcmp(key, "name") == 0) {
+            safe_copy(spell->name, sizeof(spell->name), val);
+        } else if (strcmp(key, "type") == 0) {
+            spell->type = atoi(val);
+        } else if (strcmp(key, "level") == 0) {
+            spell->level = atoi(val);
+        } else if (strcmp(key, "casting_time") == 0) {
+            spell->casting_time = atoi(val);
+        } else if (strcmp(key, "range") == 0) {
+            spell->range = atoi(val);
+        } else if (strcmp(key, "num_attacks") == 0) {
+            spell->num_attacks = atoi(val);
+        } else if (strcmp(key, "damage_die_num") == 0) {
+            spell->damage_die_num = atoi(val);
+        } else if (strcmp(key, "damage_die_type") == 0) {
+            spell->damage_die_type = atoi(val);
+        } else if (strcmp(key, "damage_type") == 0) {
+            safe_copy(spell->damage_type, sizeof(spell->damage_type), val);
+        } else if (strcmp(key, "requires_attack_roll") == 0) {
+            spell->requires_attack_roll = atoi(val);
+        } else if (strcmp(key, "save_ability") == 0) {
+            safe_copy(spell->save_ability, sizeof(spell->save_ability), val);
+        } else if (strcmp(key, "half_on_save") == 0) {
+            spell->half_on_save = atoi(val);
+        } else if (strcmp(key, "healing_die_num") == 0) {
+            spell->healing_die_num = atoi(val);
+        } else if (strcmp(key, "healing_die_type") == 0) {
+            spell->healing_die_type = atoi(val);
+        } else if (strcmp(key, "healing_bonus") == 0) {
+            spell->healing_bonus = atoi(val);
+        } else if (strcmp(key, "buff_stat") == 0) {
+            if (spell->buff_stat_count < MAX_BUFF_STATS) {
+                int i = spell->buff_stat_count;
+                safe_copy(spell->buff_stats[i], MAX_NAME_LEN, val);
+                spell->buff_stat_count++;
+            }
+        } else if (strcmp(key, "buff_amount") == 0) {
+            int i = spell->buff_stat_count - 1;
+            if (i >= 0) {
+                spell->buff_amounts[i] = atoi(val);
+            }
+        } else if (strcmp(key, "spell_duration") == 0) {
+            spell->spell_duration = atoi(val);
+        } else if (strcmp(key, "damage_radius") == 0) {
+            spell->damage_radius = atoi(val);
+        } else if (strcmp(key, "shape") == 0) {
+            safe_copy(spell->shape, sizeof(spell->shape), val);
+        } else if (strcmp(key, "concentration") == 0) {
+            spell->concentration = atoi(val);
+        } else if (strcmp(key, "reaction_trigger") == 0) {
+            spell->reaction_trigger = atoi(val);
+        }
+        fields_seen++;
     }
 
-    return 1;
+    return fields_seen > 0;
+}
+
+static const char *ATTACK_SPELL_KEYS[] = {
+    "name", "type", "level", "casting_time", "range", "num_attacks",
+    "damage_die_num", "damage_die_type", "damage_type", "requires_attack_roll",
+    "save_ability", "half_on_save", "spell_duration", "damage_radius", "shape",
+    "concentration", "reaction_trigger", NULL
+};
+
+static const char *BUFF_SPELL_KEYS[] = {
+    "name", "type", "level", "casting_time", "range",
+    "buff_stat", "buff_amount", "spell_duration", "concentration",
+    "reaction_trigger", NULL
+};
+
+static const char *HEALING_SPELL_KEYS[] = {
+    "name", "type", "level", "casting_time", "range",
+    "healing_die_num", "healing_die_type", "healing_bonus",
+    "spell_duration", "concentration", "reaction_trigger", NULL
+};
+
+int read_attack_spell(FILE *file, struct Spell *spell) {
+    return read_spell(file, spell, ATTACK_SPELL_KEYS);
 }
 
 int read_buff_spell(FILE *file, struct Spell *spell) {
-    char line[READ_BUFFER_SIZE];
-
-    // Skip blank lines
-    if (!read_line(file, line, sizeof(line))) return 0;
-    while (line[0] == '\0') {
-        if (!read_line(file, line, sizeof(line))) return 0;
-    }
-    safe_copy(spell->name, sizeof(spell->name), line);
-
-    if (!read_int_field(file, &spell->type)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->level)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->casting_time)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->range)) {
-        return 0;
-    }
-    if (!read_string_field(file, spell->buff_stat, sizeof(spell->buff_stat))) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->buff_amount)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->spell_duration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->concentration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->reaction_trigger)) {
-        return 0;
-    }
-
-    return 1;
+    return read_spell(file, spell, BUFF_SPELL_KEYS);
 }
 
 int read_healing_spell(FILE *file, struct Spell *spell) {
-    char line[READ_BUFFER_SIZE];
-
-    // Skip blank lines
-    if (!read_line(file, line, sizeof(line))) return 0;
-    while (line[0] == '\0') {
-        if (!read_line(file, line, sizeof(line))) return 0;
-    }
-    safe_copy(spell->name, sizeof(spell->name), line);
-
-    if (!read_int_field(file, &spell->type)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->level)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->casting_time)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->range)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->healing_die_num)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->healing_die_type)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->healing_bonus)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->spell_duration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->concentration)) {
-        return 0;
-    }
-    if (!read_int_field(file, &spell->reaction_trigger)) {
-        return 0;
-    }
-
-    return 1;
+    return read_spell(file, spell, HEALING_SPELL_KEYS);
 }

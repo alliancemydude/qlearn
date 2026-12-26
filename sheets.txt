@@ -68,7 +68,7 @@ none
 shortsword, dagger
 none
 0
-none
+potion of superior healing, potion of superior healing
 
 erie
 11
@@ -90,32 +90,32 @@ spell
 none
 none
 shortsword
-eldritch blast, fireball
-0, 0, 0, 0, 0, 2, 0, 0, 0, 0
+eldritch blast, hold person, fireball (5)
+0, 0, 0, 0, 0, 3, 1, 0, 0, 0
 none
 
 edward
 11
 paladin
-95
-20
+103
+18
 4
 30
 2
 0
 wisdom
-16
+18
 12
-14
+16
 8
-14
+15
 10
 spell
 none
 none
 longsword
-fire bolt
-0, 4, 3, 3, 0, 0, 0, 0, 0, 0
+moonbeam bolt, bless, divine favor, shield of faith, magic weapon, lay on hands
+0, 4, 3, 3, 0, 0, 0, 0, 0, 3
 none
 
 izalius
@@ -162,9 +162,33 @@ none
 none
 none
 quarterstaff
-fire bolt, acid splash, chromatic orb, magic missile, scorching ray
+fire bolt, acid splash, chromatic orb, magic missile, scorching ray, fireball, vitriolic sphere, cone of cold
 0, 4, 3, 3, 3, 2, 1, 0, 0, 0
 item, item, item
+
+bezual
+20
+none
+500
+20
+6
+45
+4
+0
+none
+18
+22
+18
+12
+14
+8
+none
+poison, acid, fire
+cold, piercing
+scythe
+none
+0
+none
 
 dummy
 0

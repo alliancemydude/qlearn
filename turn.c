@@ -55,7 +55,20 @@ void execute_attack_slot_action(int action_id, struct CharacterSheet *attacker, 
         }
     } else if (action_id == 4) {
         // spell
-        cast_random_spell(attacker, defender, lowest_ally, 1, count, combatants);
+        if (learner != NULL) {
+            bool hurt_ally = lowest_ally && lowest_ally->hp < lowest_ally->max_hp;
+
+            if (hurt_ally && can_cast_spells_of_type(attacker, 1, SPELL_HEALING)) {
+                cast_learned_heal_spell(attacker, lowest_ally, 1, learner, count, combatants);
+            } else if (can_cast_spells_of_type(attacker, 1, SPELL_BUFF)) {
+                cast_learned_buff_spell(attacker, lowest_ally, 1, learner, count, combatants);
+            } else {
+                cast_learned_attack_spell(attacker, defender, 1, learner, count, combatants);
+            }
+        
+        } else {
+            cast_random_spell(attacker, defender, lowest_ally, 1, count, combatants);
+        }
     } else if (action_id == 5) {
         // disengage
         attacker->disengaging = true;
@@ -111,7 +124,20 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
             }
             return;
         }
-        cast_random_spell(attacker, defender, lowest_ally, 2, count, combatants);
+        if (learner != NULL) {
+            bool hurt_ally = lowest_ally && lowest_ally->hp < lowest_ally->max_hp;
+
+            if (hurt_ally && can_cast_spells_of_type(attacker, 2, SPELL_HEALING)) {
+                cast_learned_heal_spell(attacker, lowest_ally, 2, learner, count, combatants);
+            } else if (can_cast_spells_of_type(attacker, 2, SPELL_BUFF)) {
+                cast_learned_buff_spell(attacker, lowest_ally, 2, learner, count, combatants);
+            } else {
+                cast_learned_attack_spell(attacker, defender, 2, learner, count, combatants);
+            }
+        
+        } else {
+            cast_random_spell(attacker, defender, lowest_ally, 2, count, combatants);
+        }
     } else if (action_id == 2) {
         // drink a potion
 
@@ -169,7 +195,6 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
 void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
     struct CharacterSheet **combatants, int count) {
     // Reset effects
-
     attacker->dodging = false;
     attacker->has_reaction = true;
     attacker->sneak_attacked_this_turn = false;
@@ -207,6 +232,27 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
         }
         digit /= 10;
     }
+
+    // Take end of turn spell effect
+    if (attacker->vitriolic_sphere_saved == false) {
+        // unsuccessful save, take damage
+        int damage = 0;
+        for (int d = 0; d < 5; d++) {
+            damage += roll(4);
+        }
+
+        // handle resistance/immunity
+        if (list_contains(attacker->immunities, "acid")) {
+            damage = 0;
+        } else if (list_contains(attacker->resistances, "acid")) {
+            damage = damage / 2;
+        }
+
+        if (damage > 0) {
+            attacker->hp -= damage;
+            check_reaction_damaged(defender, attacker, count, combatants);
+        }
+    }
 }
 
 void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
@@ -216,20 +262,37 @@ void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, st
         int attack_action = pick_attack_action(learner, attack_state);
         int hp_me_before = attacker->hp;
         int hp_them_before = defender->hp;
+        int hp_ally_before = 0;
+        if (lowest_ally != NULL) {
+            hp_ally_before = lowest_ally->hp;
+        }
+        bool kill = false;
+        bool died = false;
         int dist_before = get_distance(attacker, defender);
 
         execute_attack_slot_action(attack_action, attacker, defender, lowest_ally, learner, combatants, count);
 
         int dist_after = get_distance(attacker, defender);
-        
-        double attack_reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
+        int hp_me_after = attacker->hp;
+        int hp_them_after = defender->hp;
+        int hp_ally_after = 0;
+        if (lowest_ally != NULL) {
+            hp_ally_after = lowest_ally->hp;
+        }
+        if (defender->hp < 1) {
+            kill = true;
+        }
+        if (attacker->hp < 1) {
+           died = true;
+        }
+
+        double attack_reward = compute_turn_reward(hp_me_before, hp_me_after, hp_them_before, hp_them_after, hp_ally_before, hp_ally_after, kill, died);
 
         // encourage closing distance when dashing
         if (attack_action == 2) {
             attack_reward += (double)(dist_before - dist_after) / 10.0;
         }
         int next_attack_state = encode_attack_state(attacker, defender);
-
         update_attack_q(learner, attack_state, attack_action, next_attack_state, attack_reward);
 
     } else {
@@ -349,11 +412,31 @@ void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defend
         int state = encode_bonus_action_state(attacker, defender);
         int hp_me_before = attacker->hp;
         int hp_them_before = defender->hp;
+        int hp_ally_before = 0;
+        if (lowest_ally != NULL) {
+            hp_ally_before = lowest_ally->hp;
+        }
+        bool kill = false;
+        bool died = false;
 
         chosen_id = pick_bonus_action(learner, state, valid, num_valid);
         execute_bonus_action_slot_action(chosen_id, attacker, defender, lowest_ally, learner, combatants, count);
 
-        double reward = (double)(hp_them_before - defender->hp) - (double)(hp_me_before - attacker->hp);
+        int hp_me_after = attacker->hp;
+        int hp_them_after = defender->hp;
+        int hp_ally_after = 0;
+        if (lowest_ally != NULL) {
+            hp_ally_after = lowest_ally->hp;
+        }
+        if (defender->hp < 1) {
+            kill = true;
+        }
+        if (attacker->hp < 1) {
+            died = true;
+        }
+
+        double reward = compute_turn_reward(hp_me_before, hp_me_after, hp_them_before, hp_them_after, hp_ally_before, hp_ally_after, kill, died);
+
         int next_state = encode_bonus_action_state(attacker, defender);
         update_bonus_action_q(learner, state, chosen_id, next_state, reward);
     } else {
