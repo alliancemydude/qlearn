@@ -26,6 +26,8 @@ int spell_id_of(const char *name);
 void get_valid_spell_ids(const struct CharacterSheet *attacker, int spell_type, int casting_time, int *valid_ids, int *num_valid);
 bool can_cast_spells(const struct CharacterSheet *attacker, int action_type);
 
+void concentration_check(struct CharacterSheet *defender, int count, struct CharacterSheet **combatants, int damage);
+
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *));
 int load_all_spells(void);
 

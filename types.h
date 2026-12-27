@@ -21,6 +21,7 @@
 #define EPSILON 0.1
 #define ALPHA 0.1
 #define GAMMA 0.95
+#define QLEARNER_MAGIC 0xC0FFEE04
 
 // spells
 #define NUM_SPELL_SLOTS 10
@@ -33,7 +34,7 @@
 #define MAX_BUFF_STATS 4
 
 // targeting
-#define NUM_TARGET_STATES (3 * 4 * 4 * 4 * 4) // my hp (3) * enemy 0 hp (4) * enemy 0 dist (4) * enemy 1 hp (4) * enemy 1 dist (4)
+#define NUM_TARGET_STATES (3 * 3 * 3 * 4 * 3 * 4) // enemy_count(3) * my hp (3) * enemy 0 hp (3) * enemy 0 dist (4) * enemy 1 hp (3) * enemy 1 dist (4)
 #define NUM_TARGET_CHOICES 2 // enemy 1 or enemy 2
 
 // action order states & choices
@@ -106,6 +107,7 @@ struct CharacterSheet {
 
     // spell_effect
     bool vitriolic_sphere_saved;
+    bool compelled_to_duel;
 
     // stat tracking
     int num_weapon_attacks;

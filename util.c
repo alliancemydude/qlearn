@@ -329,6 +329,499 @@ struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, i
     return lowest;
 }
 
+void q_table_diagnostics_target(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int reachable_states = 0;
+    for (int s = 0; s < NUM_TARGET_STATES; s++) {
+        // decode
+        int temp = s;
+        int enemy_1_distance = temp % 4; 
+        temp /= 4;
+        int enemy_1_hp = temp % 3; 
+        temp /= 3;
+        int enemy_0_distance = temp % 4; 
+        temp /= 4;
+        int enemy_0_hp = temp % 3; 
+        temp /= 3;
+        int enemy_count = temp % 3; 
+        temp /= 3;
+        // skip structurally impossible
+        if (enemy_count == 0 && (enemy_0_hp != 0 || enemy_0_distance != 0 || enemy_1_hp != 0 || enemy_1_distance != 0)) {
+            continue;
+        }
+        if (enemy_count == 1 && (enemy_1_hp != 0 || enemy_1_distance != 0)) {
+            continue;
+        }
+        if (enemy_count == 2 && enemy_0_hp > enemy_1_hp) {
+            continue;
+        }
+        reachable_states++;
+        bool any = false;
+        for (int a = 0; a < NUM_TARGET_CHOICES; a++) {
+            if (learner->target_visits[s][a] > 0) { any = true; break; }
+        }
+        if (any) visited_states++;
+    }
+    printf("%s target: %d/%d reachable states visited (%d unvisited)\n", name, visited_states, reachable_states, reachable_states - visited_states);
+
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_TARGET_STATES; s++) {
+            int temp = s;
+            int enemy_1_distance = temp % 4;
+            temp /= 4;
+            int enemy_1_hp = temp % 3;
+            temp /= 3;
+            int enemy_0_distance = temp % 4;
+            temp /= 4;
+            int enemy_0_hp = temp % 3;
+            temp /= 3;
+            int enemy_count = temp % 3;
+            temp /= 3;
+            int my_hp = temp;
+            // skip structurally impossible states
+            if (enemy_count == 0 && (enemy_0_hp != 0 || enemy_0_distance != 0 || enemy_1_hp != 0 || enemy_1_distance != 0)) {
+                continue;
+            }
+            if (enemy_count == 1 && (enemy_1_hp != 0 || enemy_1_distance != 0)) {
+                continue;
+            }
+            bool any_zero = false;
+            for (int a = 0; a < NUM_TARGET_CHOICES; a++) {
+                if (learner->target_q[s][a] == 0.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d en_count=%d en_0 hp=%d en_0 dist=%d en_1 hp=%d en_1 dist=%d):\n", my_hp, enemy_count, enemy_0_hp, enemy_0_distance, enemy_1_hp, enemy_1_distance);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_action_order(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_ACTION_ORDER_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_ACTION_ORDER_CHOICES; a++) {
+            if (learner->action_order_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s action-order: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_ACTION_ORDER_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_ACTION_ORDER_STATES; s++) {
+            int tmp = s;
+            int prone = tmp % 2; 
+            tmp /= 2;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_ACTION_ORDER_CHOICES; a++) {
+                if (learner->action_order_q[s][a] == 0.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d):\n", my_hp, their_hp, dist, prone);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_attack(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_ATTACK_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_ATTACK_ACTIONS; a++) {
+            if (learner->attack_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s attack: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_ATTACK_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_ATTACK_STATES; s++) {
+            int tmp = s;
+            int buffed = tmp % 2;
+            tmp /= 2;
+            int prone = tmp % 2; 
+            tmp /= 2;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_ATTACK_ACTIONS; a++) {
+                if (learner->attack_q[s][a] == 0.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d buffed=%d):\n", my_hp, their_hp, dist, prone, buffed);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_bonus_action(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_BONUS_ACTION_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_BONUS_ACTIONS; a++) {
+            if (learner->bonus_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s bonus action: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_BONUS_ACTION_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_BONUS_ACTION_STATES; s++) {
+            int tmp = s;
+            int buffed = tmp % 2;
+            tmp /= 2;
+            int can_cast = tmp % 2;
+            tmp /= 2;
+            int prone = tmp % 2; 
+            tmp /= 2;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_BONUS_ACTIONS; a++) {
+                if (learner->bonus_q[s][a] == 0.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d can_cast=%d buffed=%d):\n", my_hp, their_hp, dist, prone, can_cast, buffed);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_move(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_MOVE_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_MOVE_ACTIONS; a++) {
+            if (learner->move_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s move: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_MOVE_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_MOVE_STATES; s++) {
+            int tmp = s;
+            int prone = tmp % 2; 
+            tmp /= 2;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_MOVE_ACTIONS; a++) {
+                if (learner->move_q[s][a] == 0.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d):\n", my_hp, their_hp, dist, prone);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_action_attack_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_ATTACK_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_ATTACK_SPELL_ACTIONS; a++) {
+            if (learner->action_attack_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s action attack spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_ATTACK_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_ATTACK_SPELL_STATES; s++) {
+            int tmp = s;
+            int buffed = tmp % 2;
+            tmp /= 2;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_ATTACK_SPELL_ACTIONS; a++) {
+                if (learner->action_attack_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d slots=%d buffed=%d):\n", my_hp, their_hp, dist, slots, buffed);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_bonus_action_attack_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_ATTACK_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_ATTACK_SPELL_ACTIONS; a++) {
+            if (learner->bonus_action_attack_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s bonus action attack spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_ATTACK_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_ATTACK_SPELL_STATES; s++) {
+            int tmp = s;
+            int buffed = tmp % 2;
+            tmp /= 2;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int their_hp = tmp % 3; 
+            tmp /= 3;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_ATTACK_SPELL_ACTIONS; a++) {
+                if (learner->bonus_action_attack_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d them=%d dist=%d slots=%d buffed=%d):\n", my_hp, their_hp, dist, slots, buffed);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_action_healing_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_HEALING_SPELL_ACTIONS; a++) {
+            if (learner->action_heal_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s action healing spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_HEALING_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
+            int tmp = s;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int ally_hp = tmp % 4; 
+            tmp /= 4;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_HEALING_SPELL_ACTIONS; a++) {
+                if (learner->action_heal_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d ally=%d dist=%d slots=%d):\n", my_hp, ally_hp, dist, slots);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_bonus_action_healing_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_HEALING_SPELL_ACTIONS; a++) {
+            if (learner->bonus_action_heal_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s bonus action heal spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_HEALING_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
+            int tmp = s;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int ally_hp = tmp % 4; 
+            tmp /= 4;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_HEALING_SPELL_ACTIONS; a++) {
+                if (learner->bonus_action_heal_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d ally=%d dist=%d slots=%d):\n", my_hp, ally_hp, dist, slots);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_action_buff_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_BUFF_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_BUFF_SPELL_ACTIONS; a++) {
+            if (learner->action_buff_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s action buff spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_BUFF_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_BUFF_SPELL_STATES; s++) {
+            int tmp = s;
+            int enemies_remaining = tmp % 3;
+            tmp /= 3;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int ally_hp = tmp % 4; 
+            tmp /= 4;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_BUFF_SPELL_ACTIONS; a++) {
+                if (learner->action_buff_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d ally=%d dist=%d slots=%d enemies_remaining=%d):\n", my_hp, ally_hp, dist, slots, enemies_remaining);
+            }
+        }
+    }
+}
+
+void q_table_diagnostics_bonus_action_buff_spell(const char *name, const struct QLearner *learner) {
+    int visited_states = 0;
+    int unvisited_states = 0;
+    for (int s = 0; s < NUM_BUFF_SPELL_STATES; s++) {
+        bool any = false;
+        for (int a = 0; a < NUM_BUFF_SPELL_ACTIONS; a++) {
+            if (learner->bonus_action_buff_spell_visits[s][a] > 0) { 
+                any = true; 
+                break; 
+            }
+        }
+        if (any) {
+            visited_states++; 
+        } else {
+            unvisited_states++;
+        }
+    }
+    printf("%s bonus action buff spell: %d/%d states visited (%d unvisited)\n", name, visited_states, NUM_BUFF_SPELL_STATES, unvisited_states);
+    if (verbose_mode) {
+        for (int s = 0; s < NUM_BUFF_SPELL_STATES; s++) {
+            int tmp = s;
+            int enemies_remaining = tmp % 3;
+            tmp /= 3;
+            int slots = tmp % 3;
+            tmp /= 3;
+            int dist = tmp % 4; 
+            tmp /= 4;
+            int ally_hp = tmp % 4; 
+            tmp /= 4;
+            int my_hp = tmp;
+            bool any_zero = false;
+            for (int a = 0; a < NUM_BUFF_SPELL_ACTIONS; a++) {
+                if (learner->bonus_action_buff_spell_q[s][a] == 1.0) {
+                    any_zero = true;
+                }
+            }
+            if (any_zero) {
+                printf("Unvisited state at (me=%d ally=%d dist=%d slots=%d enemies_remaining=%d):\n", my_hp, ally_hp, dist, slots, enemies_remaining);
+            }
+        }
+    }
+}
+
 int count_list_items(const char *list) {
     int count = 0;
     char scratch[MAX_NAME_LEN];

@@ -2,23 +2,50 @@
 #define QLEARN_H
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <stdint.h>
+
 #include "types.h"
 #include "spell.h"
 
 // NO POINTERS. this struct is serialized with fwrite
 struct QLearner {
     double target_q[NUM_TARGET_STATES][NUM_TARGET_CHOICES];
+    uint32_t target_visits[NUM_TARGET_STATES][NUM_TARGET_CHOICES];
+
     double action_order_q[NUM_ACTION_ORDER_STATES][NUM_ACTION_ORDER_CHOICES];
+    uint32_t action_order_visits[NUM_ACTION_ORDER_STATES][NUM_ACTION_ORDER_CHOICES];
+
     double attack_q[NUM_ATTACK_STATES][NUM_ATTACK_ACTIONS];
+    uint32_t attack_visits[NUM_ATTACK_STATES][NUM_ATTACK_ACTIONS];
+
     double bonus_q[NUM_BONUS_ACTION_STATES][NUM_BONUS_ACTIONS];
+    uint32_t bonus_visits[NUM_BONUS_ACTION_STATES][NUM_BONUS_ACTIONS];
+
     double move_q[NUM_MOVE_STATES][NUM_MOVE_ACTIONS];
+    uint32_t move_visits[NUM_MOVE_STATES][NUM_MOVE_ACTIONS];
+
     double action_attack_spell_q[NUM_ATTACK_SPELL_STATES][NUM_ATTACK_SPELL_ACTIONS];
+    uint32_t action_attack_spell_visits[NUM_ATTACK_SPELL_STATES][NUM_ATTACK_SPELL_ACTIONS];
+
     double bonus_action_attack_spell_q[NUM_ATTACK_SPELL_STATES][NUM_ATTACK_SPELL_ACTIONS];
+    uint32_t bonus_action_attack_spell_visits[NUM_ATTACK_SPELL_STATES][NUM_ATTACK_SPELL_ACTIONS];
+
     double action_heal_spell_q[NUM_HEALING_SPELL_STATES][NUM_HEALING_SPELL_ACTIONS];
+    uint32_t action_heal_spell_visits[NUM_HEALING_SPELL_STATES][NUM_HEALING_SPELL_ACTIONS];
+
     double bonus_action_heal_spell_q[NUM_HEALING_SPELL_STATES][NUM_HEALING_SPELL_ACTIONS];
+    uint32_t bonus_action_heal_spell_visits[NUM_HEALING_SPELL_STATES][NUM_HEALING_SPELL_ACTIONS];
+
     double action_buff_spell_q[NUM_BUFF_SPELL_STATES][NUM_BUFF_SPELL_ACTIONS];
+    uint32_t action_buff_spell_visits[NUM_BUFF_SPELL_STATES][NUM_BUFF_SPELL_ACTIONS];
+
     double bonus_action_buff_spell_q[NUM_BUFF_SPELL_STATES][NUM_BUFF_SPELL_ACTIONS];
+    uint32_t bonus_action_buff_spell_visits[NUM_BUFF_SPELL_STATES][NUM_BUFF_SPELL_ACTIONS];
+
     bool frozen;
+    bool learning;
     bool trained;
 };
 

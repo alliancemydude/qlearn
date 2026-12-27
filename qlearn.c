@@ -12,7 +12,6 @@ const int ACTION_ORDERS[6] = {123, 132, 213, 231, 312, 321};
 void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner, struct CharacterSheet **combatants, int count);
 
 int save_learner(const struct QLearner *l, const char *character_name) {
-    // struct size must match expected size (no funny business)
     const size_t expected = sizeof(struct QLearner);
     if (expected > 6144 * 6144) {
         fprintf(stderr, "Warning: QLearner is getting very large. Did you add a pointer/ array to qlearner?\n");
@@ -26,11 +25,13 @@ int save_learner(const struct QLearner *l, const char *character_name) {
         return 0;
     }
 
-    size_t written = fwrite(l, sizeof(struct QLearner), 1, f);
+    uint32_t magic = QLEARNER_MAGIC;
+    size_t w1 = fwrite(&magic, sizeof(magic), 1, f);
+    size_t w2 = fwrite(l, sizeof(struct QLearner), 1, f);
     fclose(f);
 
-    if (written != 1) {
-        printf("Error: wrote %zu records for %s (expected 1)\n", written, character_name);
+    if (w1 != 1 || w2 != 1) {
+        printf("Error: wrote %zu magic + %zu records for %s (expected 1 + 1)\n", w1, w2, character_name);
         return 0;
     }
     return 1;
@@ -42,20 +43,25 @@ int load_learner(struct QLearner *l, const char *character_name) {
 
     FILE *f = fopen(path, "rb");
     if (f == NULL) {
-        // File doesn't exist, caller should initialize from scratch
+        // File doesn't exist — caller will initialize fresh
         return 0;
     }
 
-    size_t read_count = fread(l, sizeof(struct QLearner), 1, f);
+    uint32_t magic = 0;
+    size_t r1 = fread(&magic, sizeof(magic), 1, f);
+    if (r1 != 1 || magic != QLEARNER_MAGIC) {
+        fclose(f);
+        return 0;   // wrong format / stale struct size — caller will initialize fresh
+    }
+
+    size_t r2 = fread(l, sizeof(struct QLearner), 1, f);
     fclose(f);
-
-    // un-freeze when loaded
-    l->frozen = false;
-
-    if (read_count != 1) {
-        printf("Error: %s exists but couldn't be fully read\n", character_name);
-        return 0;
+    if (r2 != 1) {
+        return 0;   // truncated file — caller will initialize fresh
     }
+
+    l->frozen = false;
+    l->learning = true;
     return 1;
 }
 
@@ -340,6 +346,7 @@ void initialize_target_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_TARGET_STATES; i++) {
         for (int j = 0; j < NUM_TARGET_CHOICES; j++) {
             l->target_q[i][j] = 0.0;
+            l->target_visits[i][j] = 0;
         }
     }
     l->frozen = false;
@@ -349,6 +356,7 @@ void initialize_action_order_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_ACTION_ORDER_STATES; i++) {
         for (int j = 0; j < NUM_ACTION_ORDER_CHOICES; j++) {
             l->action_order_q[i][j] = 0.0;
+            l->action_order_visits[i][j] = 0;
         }
     }
     l->frozen = false;
@@ -358,6 +366,7 @@ void initialize_attack_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_ATTACK_STATES; i++) {
         for (int j = 0; j < NUM_ATTACK_ACTIONS; j++) {
             l->attack_q[i][j] = 0.0;
+            l->attack_visits[i][j] = 0;
         }
     }
 }
@@ -366,6 +375,7 @@ void initialize_bonus_action_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_BONUS_ACTION_STATES; i++) {
         for (int j = 0; j < NUM_BONUS_ACTIONS; j++) {
             l->bonus_q[i][j] = 0.0;
+            l->bonus_visits[i][j] = 0;
         }
     }
 }
@@ -374,6 +384,7 @@ void initialize_move_q_table(struct QLearner *l) {
     for (int i = 0; i < NUM_MOVE_STATES; i++) {
         for (int j = 0; j < NUM_MOVE_ACTIONS; j++) {
             l->move_q[i][j] = 0.0;
+            l->move_visits[i][j] = 0;
         }
     }
 }
@@ -383,6 +394,7 @@ void initialize_action_attack_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_ATTACK_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->action_attack_spell_q[i][j] = 1.0;
+            l->action_attack_spell_visits[i][j] = 0;
         }
     }
 }
@@ -392,6 +404,7 @@ void initialize_bonus_action_attack_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_ATTACK_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->bonus_action_attack_spell_q[i][j] = 1.0;
+            l->bonus_action_attack_spell_visits[i][j] = 0;
         }
     }
 }
@@ -401,6 +414,7 @@ void initialize_action_heal_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_HEALING_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->action_heal_spell_q[i][j] = 1.0;
+            l->action_heal_spell_visits[i][j] = 0;
         }
     }
 }
@@ -410,6 +424,7 @@ void initialize_bonus_action_heal_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_HEALING_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->bonus_action_heal_spell_q[i][j] = 1.0;
+            l->bonus_action_heal_spell_visits[i][j] = 0;
         }
     }
 }
@@ -419,6 +434,7 @@ void initialize_action_buff_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_BUFF_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->action_buff_spell_q[i][j] = 1.0;
+            l->action_buff_spell_visits[i][j] = 0;
         }
     }
 }
@@ -428,6 +444,7 @@ void initialize_bonus_action_buff_spell_q_table(struct QLearner *l) {
         for (int j = 0; j < NUM_BUFF_SPELL_ACTIONS; j++) {
             // set as 1s so the agent actually tries things
             l->bonus_action_buff_spell_q[i][j] = 1.0;
+            l->bonus_action_buff_spell_visits[i][j] = 0;
         }
     }
 }
@@ -435,9 +452,10 @@ void initialize_bonus_action_buff_spell_q_table(struct QLearner *l) {
 
 
 void update_target_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->target_visits[state][action]++;
     double max_next = l->target_q[next_state][0];
     for (int i = 1; i < NUM_TARGET_CHOICES; i++) {
         if (l->target_q[next_state][i] > max_next) {
@@ -449,9 +467,10 @@ void update_target_q(struct QLearner *l, int state, int action, int next_state, 
 }
 
 void update_action_order_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->action_order_visits[state][action]++;
     double max_next = l->action_order_q[next_state][0];
     for (int i = 1; i < NUM_ACTION_ORDER_CHOICES; i++) {
         if (l->action_order_q[next_state][i] > max_next) {
@@ -463,9 +482,10 @@ void update_action_order_q(struct QLearner *l, int state, int action, int next_s
 }
 
 void update_attack_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->attack_visits[state][action]++;
     double max_next = l->attack_q[next_state][0];
     for (int i = 1; i < NUM_ATTACK_ACTIONS; i++) {
         if (l->attack_q[next_state][i] > max_next) {
@@ -477,9 +497,10 @@ void update_attack_q(struct QLearner *l, int state, int action, int next_state, 
 }
 
 void update_bonus_action_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->bonus_visits[state][action]++;
     double max_next = l->bonus_q[next_state][0];
     for (int i = 1; i < NUM_BONUS_ACTIONS; i++) {
         if (l->bonus_q[next_state][i] > max_next) {
@@ -492,9 +513,10 @@ void update_bonus_action_q(struct QLearner *l, int state, int action, int next_s
 }
 
 void update_move_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->move_visits[state][action]++;
     double max_next = l->move_q[next_state][0];
     for (int i = 1; i < NUM_MOVE_ACTIONS; i++) {
         if (l->move_q[next_state][i] > max_next) {
@@ -506,9 +528,10 @@ void update_move_q(struct QLearner *l, int state, int action, int next_state, do
 }
 
 void update_action_attack_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->action_attack_spell_visits[state][action]++;
     double max_next = l->action_attack_spell_q[next_state][0];
     for (int i = 1; i < NUM_ATTACK_SPELL_ACTIONS; i++) {
         if (l->action_attack_spell_q[next_state][i] > max_next) {
@@ -520,9 +543,10 @@ void update_action_attack_spell_q(struct QLearner *l, int state, int action, int
 }
 
 void update_bonus_action_attack_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->bonus_action_attack_spell_visits[state][action]++;
     double max_next = l->bonus_action_attack_spell_q[next_state][0];
     for (int i = 1; i < NUM_ATTACK_SPELL_ACTIONS; i++) {
         if (l->bonus_action_attack_spell_q[next_state][i] > max_next) {
@@ -534,9 +558,10 @@ void update_bonus_action_attack_spell_q(struct QLearner *l, int state, int actio
 }
 
 void update_action_heal_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->action_heal_spell_visits[state][action]++;
     double max_next = l->action_heal_spell_q[next_state][0];
     for (int i = 1; i < NUM_HEALING_SPELL_ACTIONS; i++) {
         if (l->action_heal_spell_q[next_state][i] > max_next) {
@@ -548,9 +573,10 @@ void update_action_heal_spell_q(struct QLearner *l, int state, int action, int n
 }
 
 void update_bonus_action_heal_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->bonus_action_heal_spell_visits[state][action]++;
     double max_next = l->bonus_action_heal_spell_q[next_state][0];
     for (int i = 1; i < NUM_HEALING_SPELL_ACTIONS; i++) {
         if (l->bonus_action_heal_spell_q[next_state][i] > max_next) {
@@ -562,9 +588,10 @@ void update_bonus_action_heal_spell_q(struct QLearner *l, int state, int action,
 }
 
 void update_action_buff_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->action_buff_spell_visits[state][action]++;
     double max_next = l->action_buff_spell_q[next_state][0];
     for (int i = 1; i < NUM_BUFF_SPELL_ACTIONS; i++) {
         if (l->action_buff_spell_q[next_state][i] > max_next) {
@@ -576,9 +603,10 @@ void update_action_buff_spell_q(struct QLearner *l, int state, int action, int n
 }
 
 void update_bonus_action_buff_spell_q(struct QLearner *l, int state, int action, int next_state, double reward) {
-    if (l->frozen) {
+    if (l->frozen || !l->learning) {
         return;
     }
+    l->bonus_action_attack_spell_visits[state][action]++;
     double max_next = l->bonus_action_buff_spell_q[next_state][0];
     for (int i = 1; i < NUM_BUFF_SPELL_ACTIONS; i++) {
         if (l->bonus_action_buff_spell_q[next_state][i] > max_next) {
@@ -615,7 +643,7 @@ int encode_target_state(const struct CharacterSheet *me, struct CharacterSheet *
     for (int i = 0; i < enemy_count - 1; i++) {
         bool swapped = false;
         for (int j = 0; j < enemy_count - 1 - i; j++) {
-            if (enemies[j]->hp > enemies[j + 1]->hp) {
+            if (hp_bucket(enemies[j]) > hp_bucket(enemies[j + 1])) {
                 struct CharacterSheet *temp = enemies[j];
                 enemies[j] = enemies[j + 1];
                 enemies[j + 1] = temp;
@@ -627,19 +655,28 @@ int encode_target_state(const struct CharacterSheet *me, struct CharacterSheet *
         }
     }
 
+    int enemy_count_bucket = 0;
     if (enemy_count >= 1) {
-        enemy_0_hp = hp_bucket_alive(enemies[0]);
+        enemy_count_bucket = 1;
+    }
+    if (enemy_count >= 2) {
+        enemy_count_bucket = 2;
+    }
+
+    if (enemy_count >= 1) {
+        enemy_0_hp = hp_bucket(enemies[0]);
         enemy_0_dist = dist_bucket(me, enemies[0]);
     }
     if (enemy_count >= 2) {
-        enemy_1_hp = hp_bucket_alive(enemies[1]);
+        enemy_1_hp = hp_bucket(enemies[1]);
         enemy_1_dist = dist_bucket(me, enemies[1]);
     }
 
     int state = my_hp;
-    state = state * 4 + enemy_0_hp;
+    state = state * 3 + enemy_count_bucket;
+    state = state * 3 + enemy_0_hp;
     state = state * 4 + enemy_0_dist;
-    state = state * 4 + enemy_1_hp;
+    state = state * 3 + enemy_1_hp;
     state = state * 4 + enemy_1_dist;
     return state;
 }

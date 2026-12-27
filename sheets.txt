@@ -41,10 +41,10 @@ wisdom
 spell
 none
 none
-rapier, spine
-chromatic orb, thunderous smite
+rapier (+1), spine, hand crossbow
+chromatic orb, thunderous smite, compelled duel
 0, 4, 2, 1, 0, 0, 0, 0, 0, 0
-none
+potion of superior healing
 
 leowarrin
 11
@@ -73,24 +73,24 @@ potion of superior healing, potion of superior healing
 erie
 11
 warlock
-85
-16
+91
+15
 4
 30
 1
 0
 charisma
-12
-12
+9
 14
+16
 10
-10
+12
 18
 spell
 none
 none
 shortsword
-eldritch blast, hold person, fireball (5)
+eldritch blast, poison spray, circle of death, fireball (5), mind spike (5), blight (5)
 0, 0, 0, 0, 0, 3, 1, 0, 0, 0
 none
 
@@ -114,7 +114,7 @@ spell
 none
 none
 longsword
-moonbeam bolt, bless, divine favor, shield of faith, magic weapon, lay on hands
+moonbeam bolt, bless, divine favor, shield of faith, magic weapon, lay on hands, guiding bolt
 0, 4, 3, 3, 0, 0, 0, 0, 0, 3
 none
 
@@ -137,7 +137,7 @@ none
 spell
 none
 force
-rapier, shortsword
+shortsword, shortsword
 none
 0
 none

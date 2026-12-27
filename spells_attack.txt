@@ -36,6 +36,25 @@ shape=none
 concentration=0
 reaction_trigger=0
 
+# Poison spray: dex save, poison
+name=poison spray
+type=1
+level=0
+casting_time=1
+range=30
+num_attacks=1
+damage_die_num=1
+damage_die_type=12
+damage_type=poison
+requires_attack_roll=1
+save_ability=none
+half_on_save=0
+spell_duration=0
+damage_radius=0
+shape=none
+concentration=0
+reaction_trigger=0
+
 # Eldritch blast: force cantrip
 name=eldritch blast
 type=1
@@ -72,6 +91,25 @@ spell_duration=0
 damage_radius=0
 shape=none
 concentration=0
+reaction_trigger=0
+
+# Compelled duel: wis saving throw, disadvantage on attacks against others and must pass the check to move more than 30 feet away
+name=compelled duel
+type=1
+level=1
+casting_time=2
+range=30
+num_attacks=1
+damage_die_num=0
+damage_die_type=0
+damage_type=none
+requires_attack_roll=0
+save_ability=wisdom
+half_on_save=0
+spell_duration=10
+damage_radius=0
+shape=none
+concentration=1
 reaction_trigger=0
 
 # Guiding bolt: 4d6 radiant, attack roll
@@ -207,6 +245,44 @@ shape=circle
 concentration=0
 reaction_trigger=0
 
+# Mind spike upcast to level 5: 6d8 psychic damage (there is an effect for finding invisible targets, but that's not added yet)
+name=mind spike (5)
+type=1
+level=5
+casting_time=1
+range=120
+num_attacks=1
+damage_die_num=6
+damage_die_type=8
+damage_type=psychic
+requires_attack_roll=0
+save_ability=wisdom
+half_on_save=1
+spell_duration=0
+damage_radius=0
+shape=none
+concentration=0
+reaction_trigger=0
+
+# Blight upcast to level 5: 9d8 necrotic damage
+name=blight (5)
+type=1
+level=5
+casting_time=1
+range=30
+num_attacks=1
+damage_die_num=9
+damage_die_type=8
+damage_type=necrotic
+requires_attack_roll=0
+save_ability=constitution
+half_on_save=1
+spell_duration=0
+damage_radius=0
+shape=none
+concentration=0
+reaction_trigger=0
+
 # Cone of cold: 8d8 cold, con save half, 60 ft cone
 name=cone of cold
 type=1
@@ -242,5 +318,24 @@ half_on_save=1
 spell_duration=0
 damage_radius=60
 shape=cone
+concentration=0
+reaction_trigger=0
+
+# Circle of death: 60ft sphere. constitution throw or take 8d8 necrotic damage
+name=circle of death
+type=1
+level=6
+casting_time=1
+range=150
+num_attacks=1
+damage_die_num=8
+damage_die_type=8
+damage_type=necrotic
+requires_attack_roll=0
+save_ability=constitution
+half_on_save=1
+spell_duration=0
+damage_radius=60
+shape=circle
 concentration=0
 reaction_trigger=0

@@ -7,6 +7,7 @@
 #include "weapon.h"
 #include "spell.h"
 #include "movement.h"
+#include "class_features.h"
 
 int attack_ability_modifier(const struct CharacterSheet *attacker, const struct Weapon *w) {
     if (list_contains(w->properties, "finesse")) {
@@ -44,58 +45,15 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         damage += roll_num;
     }
 
-    // only deal sneak attack if an ally is within 5 feet of an enemy, you have advantage, and have not sneak attacked this turn
-    bool ally_nearby = false;
-    for (int i = 0; i < count; i++) {
-        if (combatants[i] == NULL) {
-            continue;
-        }
-        if (combatants[i] == attacker) {
-            continue;
-        }
-        if (combatants[i]->team != attacker->team) {
-            continue;
-        }
-        if (combatants[i]->hp < 1) {
-            continue;
-        }
-        if (get_distance(combatants[i], defender) <= 5) {
-            ally_nearby = true;
-            break;
-        }
-    }
-    if ((strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn) && (has_advantage || ally_nearby)) {
-        // deal rogue damage, which is ceiling(level / 2)
-        int level = attacker->level;
-        int divisor = 2;
-        int num_sneak_attacks = (level + divisor - 1) / divisor;
-        int sneak_attack_damage = 0;
-        for (int i = 0; i < num_sneak_attacks; i++) {
-            // take no damage if immune
-            if (list_contains(defender->immunities, "piercing")) {
-                sneak_attack_damage += 0;
-            } else if (list_contains(defender->resistances, "piercing")) {
-                sneak_attack_damage += (roll(6) / 2);
-            } else {
-                sneak_attack_damage += roll(6);
-            }
-        }
-        damage += sneak_attack_damage;
-        attacker->sneak_attacked_this_turn = true;
-        if (verbose_mode) {
-            printf("     %s's attack hit %s for %d piercing damage\n", attacker->name, defender->name, sneak_attack_damage);
-        }
+    // do sneak attack
+    if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn){
+        damage += sneak_attack(attacker, defender, combatants, count, has_advantage);
     }
 
     // add radiant strikes for paladins
-    if (strcmp(attacker->class, "rogue") == 0 && attacker->level > 10) {
-        if (list_contains(defender->immunities, "radiant")) {
-            damage += 0;
-        } else if (list_contains(defender->resistances, "radiant")) {
-            damage += roll(8) / 2;
-        } else {
-            damage += roll(8);
-        }
+    if (strcmp(attacker->class, "paladin") == 0 && attacker->level > 10) {
+        damage += radiant_strike(defender);
+        
     }
 
     // deal buff damage
@@ -153,8 +111,7 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
 
     // uncanny dodge for rogues
     if (strcmp(defender->class, "rogue") == 0 && defender->level > 4 && defender->has_reaction) {
-        damage = damage / 2;
-        defender->has_reaction = false;
+        damage = uncanny_dodge(defender, damage);
     }
 
     // Take damage
@@ -165,46 +122,7 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     defender->damage_taken += damage;
 
     // do concentration checks
-    int concentration_goal = 10;
-    int half_damage = damage / 2;
-    if (half_damage > 10) {
-        concentration_goal = half_damage;
-    }
-    if (defender->concentrating) {
-        if (concentration_goal > roll(20) + ability_modifier(defender->constitution)) {
-            defender->concentrating = false;
-            defender->concentration_turns_remaining = 0;
-
-            // remove the buff from all allies
-            const char *conc_name = defender->concentrating_on;
-            for (int i = 0; i < count; i++) {
-                if (combatants[i] == NULL) {
-                    continue;
-                }
-                if (combatants[i]->team != defender->team) {
-                    continue;
-                }
-                if (combatants[i]->hp < 1) {
-                    continue;
-                }
-                if (combatants[i]->buff_count < 1) {
-                    continue;
-                }
-
-                for (int b = 0; b < combatants[i]->buff_count; b++) {
-                    if (strcmp(combatants[i]->active_buffs[b], conc_name) == 0) {
-                        // shift the rest down
-                        for (int k = b; k < combatants[i]->buff_count - 1; k++) {
-                            safe_copy(combatants[i]->active_buffs[k], MAX_NAME_LEN, combatants[i]->active_buffs[k + 1]);
-                            combatants[i]->active_buff_turns[k] = combatants[i]->active_buff_turns[k + 1];
-                        }
-                        combatants[i]->buff_count--;
-                        break;
-                    }
-                }
-            }
-        }
-    }
+    concentration_check(defender, count, combatants, damage);
 
     // check for reactions
     check_reaction_damaged(attacker, defender, count, combatants);
@@ -277,14 +195,21 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     int attack_ability_mod = attack_ability_modifier(attacker, w);
     int d20 = roll(20);
 
+    // break compelled duel if the caster attempts to attack another target
+    if (list_contains(attacker->concentrating_on, "compelled duel") && !defender->compelled_to_duel) {
+        
+    }
+
     // do advantage/disadvantage logic
     bool has_advantage = false;
     bool has_disadvantage = false;
 
+    // if the defender is dodging, the attacker has disadvantage
     if (defender->dodging) {
         has_disadvantage = true;
     }
 
+    // if the defender is prone, ranged attacks have disadvantage and melee attacks have advantage
     if (defender->prone) {
         if (is_ranged) {
             has_disadvantage = true;
@@ -293,7 +218,13 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         }
     }
 
+    // if the attacker is prone, they have disadvantage
     if (attacker->prone) {
+        has_disadvantage = true;
+    }
+
+    // have disadvantage if under compelled duel and attempting to attack someone else
+    if (attacker->compelled_to_duel && !list_contains(defender->concentrating_on, "compelled duel")) {
         has_disadvantage = true;
     }
 

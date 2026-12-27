@@ -306,8 +306,19 @@ void move(struct CharacterSheet *actor, struct CharacterSheet *defender, struct 
             resolve_overlaps(actor, defender);
             clamp_position(actor);
         }
+
+        bool died = false;
+        bool kill = false;
+        if (actor->hp < 1) {
+            died = true;
+        }
+        if (defender->hp < 1) {
+            kill = true;
+        }
         
-        double move_reward = (double)(dist_before - dist_after) / 10.0 + (double)(hp_them_before - defender->hp) - (double)(hp_me_before - actor->hp);
+        double move_reward = compute_turn_reward(hp_me_before, actor->hp, hp_them_before, defender->hp, 0, 0, kill, died);
+        move_reward += (double)(dist_before - dist_after) / 10.0;
+        
         int next_move_state = encode_move_state(actor, defender);
         update_move_q(learner, move_state, move_action, next_move_state, move_reward);
     } else {

@@ -311,7 +311,19 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     // make attack roll/save
     int damage = 0;
     if (spell->requires_attack_roll) {
-        for (int j = 0; j < spell->num_attacks; j++) {
+        // increase number of attacks, only for eldritch blast for now
+        int num_attacks = spell->num_attacks;
+        if (strcmp(spell->name, "eldritch blast") == 0) {
+            if (attacker->level > 16) {
+                num_attacks = 4;
+            } else if (attacker->level > 10) {
+                num_attacks = 3;
+            } else if (attacker->level > 4) {
+                num_attacks = 2;
+            }
+        }
+
+        for (int j = 0; j < num_attacks; j++) {
             int d20 = roll(20);
 
             // do advantage/disadvantage logic
@@ -371,14 +383,39 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 }
             }
 
-            // deal damage
+            // calculate added bonuses (for now just agonizing blast)
+            int damage_bonus = 0;
+            if (strcmp(spell->name, "eldritch blast") == 0) {
+                damage_bonus = ability_modifier(attacker->charisma);
+            }
+
+            // deal base damage
             for (int i = 0; i < damage_die_num; i++) {
-                damage += roll(spell->damage_die_type);
+                damage += roll(spell->damage_die_type) + damage_bonus;
             }
             // crits for nat 20s
             if (d20 == 20) {
                 for (int i = 0; i < damage_die_num; i++) {
                     damage += roll(spell->damage_die_type);
+                }
+            }
+
+            // being near an oath of ancients paladin (edward) gives resistance
+            for (int i = 0; i < count; i++) {
+                if (combatants[i] == NULL) {
+                    continue;
+                }
+                if (combatants[i]->team != attacker->team) {
+                    continue;
+                }
+                if (combatants[i]->hp < 1) {
+                    continue;
+                }
+                if (strcmp(combatants[i]->class, "paladin") != 0) {
+                    continue;
+                }
+                if (get_distance(attacker, combatants[i]) <= 10) {
+                    damage /= 2;
                 }
             }
 
@@ -388,6 +425,9 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 attacker->damage_dealt += damage;
                 check_reaction_damaged(attacker, defender, count, combatants);
             }
+
+            // do concentration checks for defenders
+            concentration_check(defender, count, combatants, damage);
         }
         
     } else {
@@ -490,6 +530,25 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 damage = damage / 2;
             }
 
+            // being near an oath of ancients paladin (edward) gives resistance
+            for (int i = 0; i < count; i++) {
+                if (combatants[i] == NULL) {
+                    continue;
+                }
+                if (combatants[i]->team != attacker->team) {
+                    continue;
+                }
+                if (combatants[i]->hp < 1) {
+                    continue;
+                }
+                if (strcmp(combatants[i]->class, "paladin") != 0) {
+                    continue;
+                }
+                if (get_distance(attacker, combatants[i]) <= 10) {
+                    damage /= 2;
+                }
+            }
+
             // set concentration
             if (spell->concentration > 0) {
                 attacker->concentrating = true;
@@ -503,16 +562,21 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             }
 
             if (damage > 0) {
-                attacker->num_spell_hits++;
                 enemy->hp -= damage;
                 attacker->damage_dealt += damage;
                 check_reaction_damaged(attacker, enemy, count, combatants);
             }
+
+            // do concentration checks for defenders
+            concentration_check(enemy, count, combatants, damage);
             
 
             if (verbose_mode && damage > 0) {
                 printf("%s was hit by %s's %s for %d %s damage\n", enemy->name, attacker->name, spell->name, damage, spell->damage_type);
             }
+        }
+        if (damage > 0) {
+            attacker->num_spell_hits++;
         }
     }
 
@@ -710,6 +774,59 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
         attacker->concentrating = true;
         attacker->concentration_turns_remaining = spell->concentration;
         strcpy(attacker->concentrating_on, spell->name);
+    }
+}
+
+void concentration_check(struct CharacterSheet *defender, int count, struct CharacterSheet **combatants, int damage) {
+    // do concentration checks
+    int concentration_goal = 10;
+    int half_damage = damage / 2;
+    if (half_damage > 10) {
+        concentration_goal = half_damage;
+    }
+    if (defender->concentrating) {
+        int d20 = roll(20);
+        // eldritch mind feat (change to be more picky later) gives advantage on concentration checks
+        if (strcmp(defender->class, "warlock") == 0) {
+            int extra = roll(20);
+            if (extra > d20) {
+                d20 = extra;
+            }
+        }
+        if (concentration_goal > d20 + ability_modifier(defender->constitution)) {
+            defender->concentrating = false;
+            defender->concentration_turns_remaining = 0;
+
+            // remove the buff from all allies
+            const char *conc_name = defender->concentrating_on;
+            for (int i = 0; i < count; i++) {
+                if (combatants[i] == NULL) {
+                    continue;
+                }
+                if (combatants[i]->team != defender->team) {
+                    continue;
+                }
+                if (combatants[i]->hp < 1) {
+                    continue;
+                }
+                if (combatants[i]->buff_count < 1) {
+                    continue;
+                }
+
+                // remove the buff from the associated field
+                for (int b = 0; b < combatants[i]->buff_count; b++) {
+                    if (strcmp(combatants[i]->active_buffs[b], conc_name) == 0) {
+                        // shift the rest down
+                        for (int k = b; k < combatants[i]->buff_count - 1; k++) {
+                            safe_copy(combatants[i]->active_buffs[k], MAX_NAME_LEN, combatants[i]->active_buffs[k + 1]);
+                            combatants[i]->active_buff_turns[k] = combatants[i]->active_buff_turns[k + 1];
+                        }
+                        combatants[i]->buff_count--;
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 

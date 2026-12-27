@@ -108,6 +108,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
 
     // spell effect
     sheet->vitriolic_sphere_saved = true;
+    sheet->compelled_to_duel = false;
 
     // stat tracking
     sheet->num_weapon_attacks = 0;

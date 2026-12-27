@@ -36,6 +36,18 @@ struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, in
 struct CharacterSheet *find_lowest_hp_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
 struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
 
+void q_table_diagnostics_target(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_action_order(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_attack(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_bonus_action(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_move(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_action_attack_spell(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_bonus_action_attack_spell(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_action_healing_spell(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_bonus_action_healing_spell(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_action_buff_spell(const char *name, const struct QLearner *learner);
+void q_table_diagnostics_bonus_action_buff_spell(const char *name, const struct QLearner *learner);
+
 int count_list_items(const char *list);
 int get_buff_bonus(const struct CharacterSheet *sheet, const char *stat);
 int get_list_item(const char *list, int n, char *out, size_t out_size);

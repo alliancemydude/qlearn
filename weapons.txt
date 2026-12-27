@@ -119,6 +119,17 @@ piercing
 0
 finesse
 
+rapier (+1)
+1
+8
+0
+0
+1
+piercing
+5
+0
+finesse
+
 scimitar
 1
 6
