@@ -23,6 +23,16 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
 
+    // subclass
+    if (!read_string_field(file, sheet->subclass, sizeof(sheet->subclass))) {
+        return 0;
+    }
+
+    // fighting style (and others????)
+    if (!read_string_field(file, sheet->fighting_style, sizeof(sheet->fighting_style))) {
+        return 0;
+    }
+
     // hp
     if (!read_int_field(file, &sheet->hp)) {
         return 0;
@@ -108,6 +118,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
 
     // spell effect
     sheet->vitriolic_sphere_saved = true;
+    sheet->enfeebled = false;
     sheet->compelled_to_duel = false;
 
     // stat tracking
@@ -140,8 +151,23 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     
 
     // rogue stuff
-    sheet->ally_nearby = true; // change this later
+    sheet->ally_nearby = false;
     sheet->sneak_attacked_this_turn = false;
+    sheet->insightful = false;
+
+    // paladin stuff
+    sheet->lay_on_hands = 5 * sheet->level;
+
+    // fighter stuff
+    sheet->has_second_wind = true;
+    if (sheet->level > 16) {
+        sheet->has_indomitable = 3;
+    } else if (sheet->level > 12) {
+        sheet->has_indomitable = 2;
+    } else if (sheet->level > 8) {
+        sheet->has_indomitable = 1;
+    }
+
 
 
     // immunities

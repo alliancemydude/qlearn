@@ -1,25 +1,25 @@
-# Cure wounds — touch, 1d8+2 healing
+# Cure wounds — touch, 2d8+4 healing
 name=cure wounds
 type=2
 level=1
 casting_time=1
 range=-1
-healing_die_num=1
+healing_die_num=2
 healing_die_type=8
-healing_bonus=2
+healing_bonus=4
 spell_duration=0
 concentration=0
 reaction_trigger=0
 
-# Healing word — 60 ft, bonus action, 1d4+2 healing
+# Healing word — 60 ft, bonus action, 2d4+4 healing
 name=healing word
 type=2
 level=1
 casting_time=2
 range=60
-healing_die_num=1
+healing_die_num=2
 healing_die_type=4
-healing_bonus=2
+healing_bonus=4
 spell_duration=0
 concentration=0
 reaction_trigger=0
@@ -27,12 +27,38 @@ reaction_trigger=0
 # Lay on hands — special-cased in cast_healing_spell for paladins
 name=lay on hands
 type=2
-level=9
+level=0
 casting_time=1
 range=-1
 healing_die_num=0
 healing_die_type=0
 healing_bonus=0
+spell_duration=0
+concentration=0
+reaction_trigger=0
+
+# mass healing word — 60 ft, bonus action, 2d4+4 healing for all allies within range
+name=mass healing word
+type=2
+level=3
+casting_time=2
+range=60
+healing_die_num=2
+healing_die_type=4
+healing_bonus=4
+spell_duration=0
+concentration=0
+reaction_trigger=0
+
+# Cure wounds (4) — touch, 8d8+4 healing
+name=cure wounds (4)
+type=2
+level=1
+casting_time=1
+range=-1
+healing_die_num=8
+healing_die_type=8
+healing_bonus=4
 spell_duration=0
 concentration=0
 reaction_trigger=0

@@ -107,17 +107,18 @@ int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b) 
 }
 
 int spell_slot_bucket(const struct CharacterSheet *sheet) {
-    // Returns 0 (cantrips), 1 (has level 1-2), 2 (has level 3+)
-    for (int level = 3; level <= 9; level++) {
-        if (sheet->spell_slots[level] > 0) {
-            return 2;
-        }
+    // 0 = cantrips only, 1 = has L1-2, 2 = has L3-4, 3 = has L5-6, 4 = has L7+
+    for (int level = 7; level <= 9; level++) {
+        if (sheet->spell_slots[level] > 0) return 4;
     }
-
+    for (int level = 5; level <= 6; level++) {
+        if (sheet->spell_slots[level] > 0) return 3;
+    }
+    for (int level = 3; level <= 4; level++) {
+        if (sheet->spell_slots[level] > 0) return 2;
+    }
     for (int level = 1; level <= 2; level++) {
-        if (sheet->spell_slots[level] > 0) {
-            return 1;
-        }
+        if (sheet->spell_slots[level] > 0) return 1;
     }
     return 0;
 }
@@ -606,7 +607,7 @@ void update_bonus_action_buff_spell_q(struct QLearner *l, int state, int action,
     if (l->frozen || !l->learning) {
         return;
     }
-    l->bonus_action_attack_spell_visits[state][action]++;
+    l->bonus_action_buff_spell_visits[state][action]++;
     double max_next = l->bonus_action_buff_spell_q[next_state][0];
     for (int i = 1; i < NUM_BUFF_SPELL_ACTIONS; i++) {
         if (l->bonus_action_buff_spell_q[next_state][i] > max_next) {
@@ -640,20 +641,7 @@ int encode_target_state(const struct CharacterSheet *me, struct CharacterSheet *
     }
 
     // bubba sort
-    for (int i = 0; i < enemy_count - 1; i++) {
-        bool swapped = false;
-        for (int j = 0; j < enemy_count - 1 - i; j++) {
-            if (hp_bucket(enemies[j]) > hp_bucket(enemies[j + 1])) {
-                struct CharacterSheet *temp = enemies[j];
-                enemies[j] = enemies[j + 1];
-                enemies[j + 1] = temp;
-                swapped = true;
-            }
-        }
-        if (swapped == false) {
-            break;
-        }
-    }
+    sort_enemies_for_actor((struct CharacterSheet *)me, enemies, enemy_count, combatants, combatant_count);
 
     int enemy_count_bucket = 0;
     if (enemy_count >= 1) {
@@ -794,7 +782,7 @@ int encode_attack_spell_state(const struct CharacterSheet *me, const struct Char
     int state = my_hp;
     state = state * 3 + their_hp;
     state = state * 4 + dist;
-    state = state * 3 + slots;
+    state = state * 5 + slots;
     state = state * 2 + buffed;
     return state;
 }
@@ -808,7 +796,7 @@ int encode_heal_spell_state(const struct CharacterSheet *me, const struct Charac
     int state = my_hp;
     state = state * 4 + ally_hp;
     state = state * 4 + ally_dist;
-    state = state * 3 + slots;
+    state = state * 5 + slots;
     return state;
 }
 
@@ -822,7 +810,7 @@ int encode_buff_spell_state(const struct CharacterSheet *me, const struct Charac
     int state = my_hp;
     state = state * 4 + ally_hp;
     state = state * 4 + ally_dist;
-    state = state * 3 + slots;
+    state = state * 5 + slots;
     state = state * 3 + enemies_remaining;
     return state;
 }

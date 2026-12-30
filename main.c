@@ -258,10 +258,14 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
 
     // place characters at random
     for (int i = 0; i < combatant_count; i++) {
-        combatants[i]->x = roll(DEFAULT_MAP_SIZE);
-        combatants[i]->y = roll(DEFAULT_MAP_SIZE);
+        if (combatants[i]->team == 0) {
+            combatants[i]->x = roll(40); // 0-40
+            combatants[i]->y = 80 + roll(40); // 80-120
+        } else {
+            combatants[i]->x = 80 + roll(40); // 80-120
+            combatants[i]->y = 80 + roll(40); // 80-120
+        }
     }
-
     // combat loop
     bool combat_continuing = true;
     int winner = -1;
@@ -673,8 +677,8 @@ int main(void) {
     srand(time(NULL));
 
     // make teams and count variables
-    char *team_0[] = {"spattle", "izalius", "erie"};
-    char *team_1[] = {"edward", "leowarrin", "yu-hoo"};
+    char *team_0[] = {"spattle", "leowarrin", "yu-hoo", "rommul"};
+    char *team_1[] = {"edward", "izalius", "erie", "ascco"};
     int team_0_count = sizeof(team_0) / sizeof(team_0[0]);
     int team_1_count = sizeof(team_1) / sizeof(team_1[0]);
 
@@ -723,7 +727,7 @@ int main(void) {
 
     // q-learning parameters (dude this is important)
     int num_learning_stages = 6;
-    int train_phase_length = 100000;
+    int train_phase_length = 10000;
     int eval_phase_length = 1000;
     int before_after_game_amount = 1000;
     int total_games = num_learning_stages * 2 * train_phase_length + eval_phase_length;

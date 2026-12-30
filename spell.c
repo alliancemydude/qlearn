@@ -138,7 +138,7 @@ void cast_learned_heal_spell(struct CharacterSheet *attacker, struct CharacterSh
     }
 
     struct Spell spell = spell_table[chosen_id];
-    cast_healing_spell(attacker, lowest_ally, &spell);
+    cast_healing_spell(attacker, lowest_ally, &spell, count, combatants);
 
     double reward = compute_turn_reward(hp_me_before, attacker->hp, 0, 0, hp_ally_before, lowest_ally->hp, false, died);
 
@@ -251,7 +251,7 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     if (spell.type == SPELL_ATTACK) {
         cast_attack_spell(attacker, defender, &spell, count, combatants);
     } else if (spell.type == SPELL_HEALING) {
-        cast_healing_spell(attacker, lowest_ally, &spell);
+        cast_healing_spell(attacker, lowest_ally, &spell, count, combatants);
     } else if (spell.type == SPELL_BUFF) {
         cast_buff_spell(attacker, lowest_ally, &spell, count, combatants);
     }
@@ -368,12 +368,12 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 if (verbose_mode) {
                     printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
                 }
-                return;
+                continue;
             }
 
-            // increase damage die num, only for cantrips
+            // increase damage die num, only for non-eldritch blast cantrips
             int damage_die_num = spell->damage_die_num;
-            if (spell->level == 0) {
+            if (spell->level == 0 && strcmp(spell->name, "eldritch blast") != 0) {
                 if (attacker->level > 16) {
                     damage_die_num = 4;
                 } else if (attacker->level > 10) {
@@ -389,23 +389,22 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 damage_bonus = ability_modifier(attacker->charisma);
             }
 
-            // deal base damage
+            int ray_damage = 0;
             for (int i = 0; i < damage_die_num; i++) {
-                damage += roll(spell->damage_die_type) + damage_bonus;
+                ray_damage += roll(spell->damage_die_type) + damage_bonus;
             }
-            // crits for nat 20s
             if (d20 == 20) {
                 for (int i = 0; i < damage_die_num; i++) {
-                    damage += roll(spell->damage_die_type);
+                    ray_damage += roll(spell->damage_die_type);
                 }
             }
 
-            // being near an oath of ancients paladin (edward) gives resistance
+            bool near_paladin = false;
             for (int i = 0; i < count; i++) {
-                if (combatants[i] == NULL) {
+                if (combatants[i] == NULL || combatants[i] == attacker) {
                     continue;
                 }
-                if (combatants[i]->team != attacker->team) {
+                if (combatants[i]->team != defender->team) {
                     continue;
                 }
                 if (combatants[i]->hp < 1) {
@@ -415,26 +414,41 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                     continue;
                 }
                 if (get_distance(attacker, combatants[i]) <= 10) {
-                    damage /= 2;
+                    near_paladin = true;
+                    break;
                 }
             }
+            if (near_paladin) {
+                ray_damage /= 2;
+            }
 
-            if (damage > 0) {
+            if (ray_damage > 0) {
+                defender->hp -= ray_damage;
+                attacker->damage_dealt += ray_damage;
+                defender->damage_taken += ray_damage;
                 attacker->num_spell_hits++;
-                defender->hp -= damage;
-                attacker->damage_dealt += damage;
+                damage += ray_damage;
                 check_reaction_damaged(attacker, defender, count, combatants);
+
+                // do ray of enfeeblement logic
+                if (strcmp(spell->name, "ray of enfeeblement") == 0) {
+                    defender->enfeebled = true;
+                }
             }
 
             // do concentration checks for defenders
             concentration_check(defender, count, combatants, damage);
+
+            if (defender->hp < 1) {
+                break;
+            }
         }
         
     } else {
         // save spell
         int save_dc = 8 + spell_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "spell_dc");
 
-        // determine creatures in range of the spell (for now, only circles)
+        // determine creatures in range of the spell
         struct CharacterSheet *in_spell[MAX_COMBATANTS];
         int adjacent_count = 0;
         for (int i = 0; i < count; i++) {
@@ -488,6 +502,11 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             int save_bonus = save_bonus_for_ability(enemy, spell->save_ability);
             int save_roll = roll(20) + save_bonus;
 
+            if (strcmp(attacker->class, "fighter") == 0 && attacker->has_indomitable > 0 && save_roll < save_dc) {
+                save_roll = roll(20) + save_bonus;
+                attacker->has_indomitable--;
+            }
+
             // determine if saved or not
             bool saved = (save_roll >= save_dc);
 
@@ -530,18 +549,18 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 damage = damage / 2;
             }
 
-            // being near an oath of ancients paladin (edward) gives resistance
+            // being near an oath of ancients paladin
             for (int i = 0; i < count; i++) {
                 if (combatants[i] == NULL) {
                     continue;
                 }
-                if (combatants[i]->team != attacker->team) {
+                if (combatants[i]->team != defender->team) {
                     continue;
                 }
                 if (combatants[i]->hp < 1) {
                     continue;
                 }
-                if (strcmp(combatants[i]->class, "paladin") != 0) {
+                if (strcmp(combatants[i]->subclass, "ancients") != 0 && combatants[i]->level > 6) {
                     continue;
                 }
                 if (get_distance(attacker, combatants[i]) <= 10) {
@@ -574,16 +593,19 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             if (verbose_mode && damage > 0) {
                 printf("%s was hit by %s's %s for %d %s damage\n", enemy->name, attacker->name, spell->name, damage, spell->damage_type);
             }
+
+            if (damage > 0) {
+                attacker->num_spell_hits++;
+            }
         }
-        if (damage > 0) {
-            attacker->num_spell_hits++;
-        }
+        
     }
 
     
 }
 
-void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell) {
+void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell, int count, 
+    struct CharacterSheet **combatants) {
     if (lowest_ally == NULL) {
         return;
     }
@@ -630,9 +652,16 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
 
     // do lay on hands for paladins
     if (strcmp(attacker->class, "paladin") == 0 && strcmp(spell->name, "lay on hands") == 0) {
-        // for now, lay on hands has 3 casts (each at 1/3 of the lay on hands pool)
-        int healing = (attacker->level * 5) / 3;
+        // lay on hands heals allies up to full, or as close as possible
+        int healing_goal = lowest_ally->max_hp - lowest_ally->hp;
+        int healing = 0;
+        if (attacker->lay_on_hands >= healing_goal) {
+            healing = healing_goal;
+        } else {
+            healing = attacker->lay_on_hands;
+        }
         lowest_ally->hp += healing;
+        attacker->lay_on_hands -= healing;
 
         // prevent healing overflow
         if (lowest_ally->hp > lowest_ally->max_hp) {
@@ -640,6 +669,38 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
         }
         attacker->healing_done += lowest_ally->hp - before;
         return;
+    }
+
+    // do mass healing word (for now, hardcoded and simple)
+    if (strcmp(spell->name, "mass healing word") == 0) {
+        for (int i = 0; i < count; i++) {
+            if (combatants[i] == NULL) {
+                continue;
+            }
+            if (combatants[i]->team != attacker->team) {
+                continue;
+            }
+            if (combatants[i]->hp < 1) {
+                continue;
+            }
+            if (get_distance(combatants[i], attacker) > spell->range) {
+                continue;
+            }
+            for (int i = 0; i < spell->healing_die_num; i++) {
+                int die_type = spell->healing_die_type;
+                lowest_ally->hp += roll(die_type);
+            }
+
+            lowest_ally->hp += spell->healing_bonus;
+            // prevent healing overflow
+            if (lowest_ally->hp > lowest_ally->max_hp) {
+                lowest_ally->hp = lowest_ally->max_hp;
+            }
+
+            // subtract overhealing
+            attacker->healing_done += lowest_ally->hp - before;
+            return;
+        }
     }
 
     // heal the ally for the amount

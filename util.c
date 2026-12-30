@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <math.h>
 
+// file functions
 int safe_copy(char *dst, size_t dst_size, const char *src) {
     if (dst_size == 0) {
         return 0;
@@ -18,22 +19,6 @@ int safe_copy(char *dst, size_t dst_size, const char *src) {
     }
     dst[i] = '\0';
     return src[i] == '\0';
-}
-
-int save_bonus_for_ability(const struct CharacterSheet *sheet, const char *ability) {
-    if (strcmp(ability, "strength") == 0)
-        return ability_modifier(sheet->strength);
-    if (strcmp(ability, "dexterity") == 0)
-        return ability_modifier(sheet->dexterity);
-    if (strcmp(ability, "constitution") == 0)
-        return ability_modifier(sheet->constitution);
-    if (strcmp(ability, "intelligence") == 0)
-        return ability_modifier(sheet->intelligence);
-    if (strcmp(ability, "wisdom") == 0)
-        return ability_modifier(sheet->wisdom);
-    if (strcmp(ability, "charisma") == 0)
-        return ability_modifier(sheet->charisma);
-    return 0;
 }
 
 int read_line(FILE *file, char *buffer, size_t size) {
@@ -106,24 +91,134 @@ bool list_contains(const char *list, const char *item) {
     const char *p = list;
 
     while (*p) {
-        while (*p == ' ' || *p == ',' || *p == '\t') p++;
-        if (*p == '\0') {
-            break;
-        }
-
+        while (*p == ',' || *p == ' ' || *p == '\t') p++;   // skip separators
+        if (*p == '\0') break;
         const char *start = p;
-        while (*p && *p != ',' && *p != ' ') {
-            p++;
-        }
-        size_t token_len = p - start;
-
-        if (token_len == item_len && strncmp(start, item, token_len) == 0) {
-            return true;
-        }
+        while (*p && *p != ',') p++;                          // only comma ends the token
+        const char *end = p;
+        while (end > start && (end[-1] == ' ' || end[-1] == '\t')) end--;  // trim trailing spaces
+        size_t token_len = end - start;
+        if (token_len == item_len && strncmp(start, item, token_len) == 0) return true;
     }
     return false;
 }
 
+int count_list_items(const char *list) {
+    int count = 0;
+    char scratch[MAX_NAME_LEN];
+    while (get_list_item(list, count, scratch, sizeof(scratch))) {
+        count++;
+    }
+    return count;
+}
+
+int get_list_item(const char *list, int n, char *out, size_t out_size) {
+    // gets the nth item, returns 0 if not enough items
+    for (int i = 0; i <= n; i++) {
+        while (*list == ' ' || *list == '\t') {
+            list++;
+        }
+        if (*list == '\0' || strcmp(list, "none") == 0) {
+            return 0;
+        }
+
+        size_t j = 0;
+        while (j < out_size - 1 && list[j] != '\0' && list[j] != ',') {
+            out[j] = list[j];
+            j++;
+        }
+        while (j > 0 && (out[j - 1] == ' ' || out[j - 1] == '\t')) {
+            j--;
+        }
+        out[j] = '\0';
+
+        if (i == n) {
+            return 1;
+        }
+
+        // Advance past the comma
+        while (*list && *list != ',') {
+            list++;
+        }
+        if (*list == ',') {
+            list++;
+        }
+    }
+    return 0;
+}
+
+
+// combat functions
+int save_bonus_for_ability(const struct CharacterSheet *sheet, const char *ability) {
+    if (strcmp(ability, "strength") == 0)
+        return ability_modifier(sheet->strength);
+    if (strcmp(ability, "dexterity") == 0)
+        return ability_modifier(sheet->dexterity);
+    if (strcmp(ability, "constitution") == 0)
+        return ability_modifier(sheet->constitution);
+    if (strcmp(ability, "intelligence") == 0)
+        return ability_modifier(sheet->intelligence);
+    if (strcmp(ability, "wisdom") == 0)
+        return ability_modifier(sheet->wisdom);
+    if (strcmp(ability, "charisma") == 0)
+        return ability_modifier(sheet->charisma);
+    return 0;
+}
+
+int get_buff_bonus(const struct CharacterSheet *sheet, const char *stat) {
+    int bonus = 0;
+    for (int i = 0; i < sheet->buff_count; i++) {
+        struct Spell sp;
+        if (!find_spell(sheet->active_buffs[i], &sp)) {
+            continue;
+        }
+        for (int j = 0; j < sp.buff_stat_count; j++) {
+            if (strcmp(sp.buff_stats[j], stat) == 0) {
+                bonus += sp.buff_amounts[j];
+            }
+        }
+    }
+    return bonus;
+}
+
+void end_of_turn(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants) {
+    if (attacker->vitriolic_sphere_saved == false) {
+        // unsuccessful save, take damage
+        int damage = 0;
+        for (int d = 0; d < 5; d++) {
+            damage += roll(4);
+        }
+
+        // handle resistance/immunity
+        if (list_contains(attacker->immunities, "acid")) {
+            damage = 0;
+        } else if (list_contains(attacker->resistances, "acid")) {
+            damage = damage / 2;
+        }
+
+        if (damage > 0) {
+            attacker->hp -= damage;
+            check_reaction_damaged(defender, attacker, count, combatants);
+        }
+    }
+    if (attacker->enfeebled == true) {
+        for (int i = 0; i < count; i++) {
+            // find the caster concentrating on ray of enfeeblement
+            if (strcmp(combatants[i]->concentrating_on, "ray of enfeeblement") == 0) {
+                int roll_num = roll(20) + ability_modifier(attacker->constitution);
+                int spell_mod = spellcasting_modifier(combatants[i]);
+                int save_dc = 8 + spell_mod + combatants[i]->proficiency_bonus + get_buff_bonus(combatants[i], "spell_dc");
+                if (roll_num >= save_dc) {
+                    attacker->enfeebled = false;
+                }
+                break;
+            }
+        }
+    }
+}
+
+
+// weapon selection functions
 void first_weapon(const char *list, char *out, size_t out_size) {
     while (*list == ' ' || *list == '\t') list++;
 
@@ -162,6 +257,8 @@ void second_weapon(const char *list, char *out, size_t out_size) {
     out[i] = '\0';
 }
 
+
+// math functions
 int sign(int n) {
     if (n > 0) {
         return 1;
@@ -174,30 +271,6 @@ int sign(int n) {
 
 int roll(int dice) {
     return 1 + (rand() % dice);
-}
-
-int ability_modifier(int score) {
-    int diff = score - 10;
-    if (diff >= 0) {
-        return diff / 2;
-    }
-    return (diff - 1) / 2;
-}
-
-int spellcasting_modifier(const struct CharacterSheet *sheet) {
-    if (strcmp(sheet->spellcasting_ability, "intelligence") == 0) {
-        return ability_modifier(sheet->intelligence);
-    }
-    if (strcmp(sheet->spellcasting_ability, "wisdom") == 0) {
-        return ability_modifier(sheet->wisdom);
-    }
-    if (strcmp(sheet->spellcasting_ability, "charisma") == 0) {
-        return ability_modifier(sheet->charisma);
-    }
-    if (strcmp(sheet->spellcasting_ability, "none") == 0) {
-        return ability_modifier(10);
-    }
-    return 0;
 }
 
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b) {
@@ -226,9 +299,86 @@ int point_in_cone(const struct CharacterSheet *origin, const struct CharacterShe
     // dot product of (point-origin)
     double dot = (px * axis_x + py * axis_y) / dist;
 
-    // dot = cos(angle between them); we want angle <= half_angle
+    // dot = cos(angle between them); angle <= half_angle
     bool angle = dot >= cos(half_angle_rad);
     return angle;
+}
+
+
+// character sheet functions
+int ability_modifier(int score) {
+    int diff = score - 10;
+    if (diff >= 0) {
+        return diff / 2;
+    }
+    return (diff - 1) / 2;
+}
+
+int spellcasting_modifier(const struct CharacterSheet *sheet) {
+    if (strcmp(sheet->spellcasting_ability, "intelligence") == 0) {
+        return ability_modifier(sheet->intelligence);
+    }
+    if (strcmp(sheet->spellcasting_ability, "wisdom") == 0) {
+        return ability_modifier(sheet->wisdom);
+    }
+    if (strcmp(sheet->spellcasting_ability, "charisma") == 0) {
+        return ability_modifier(sheet->charisma);
+    }
+    if (strcmp(sheet->spellcasting_ability, "none") == 0) {
+        return ability_modifier(10);
+    }
+    return 0;
+}
+
+
+// targeting
+int ally_adjacent(struct CharacterSheet *enemy, struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count) {
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i] == actor) {
+            continue;
+        }
+        if (combatants[i]->team != actor->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (get_distance(combatants[i], enemy) <= 5) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void sort_enemies_for_actor(struct CharacterSheet *actor, struct CharacterSheet **enemies, int enemy_count, struct CharacterSheet **combatants, int combatant_count) {
+    bool is_rogue = (strcmp(actor->class, "rogue") == 0);
+    for (int i = 0; i < enemy_count - 1; i++) {
+        for (int j = 0; j < enemy_count - 1 - i; j++) {
+            int a = 0;
+            int b = 0;
+            if (is_rogue) {
+                a = ally_adjacent(enemies[j], actor, combatants, combatant_count);
+                b = ally_adjacent(enemies[j + 1], actor, combatants, combatant_count);
+            } else {
+                a = 0;
+                b = 0;
+            }
+            bool swap = false;
+            if (a != b) {
+                swap = (a < b);
+            } else {
+                swap = (hp_bucket(enemies[j]) > hp_bucket(enemies[j + 1]));
+            }
+            if (swap) {
+                struct CharacterSheet *temp = enemies[j];
+                enemies[j] = enemies[j + 1];
+                enemies[j + 1] = temp;
+            }
+        }
+    }
 }
 
 struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count, int action) {
@@ -246,16 +396,7 @@ struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct
         return NULL;
     }
 
-    // Sort by HP, matching encode_target_state()
-    for (int i = 0; i < enemy_count - 1; i++) {
-        for (int j = 0; j < enemy_count - 1 - i; j++) {
-            if (enemies[j]->hp > enemies[j + 1]->hp) {
-                struct CharacterSheet *temp = enemies[j];
-                enemies[j] = enemies[j + 1];
-                enemies[j + 1] = temp;
-            }
-        }
-    }
+    sort_enemies_for_actor(actor, enemies, enemy_count, combatants, combatant_count);
 
     // Clamp action if fewer enemies remain
     if (action >= enemy_count) {
@@ -329,6 +470,8 @@ struct CharacterSheet *find_lowest_hp_ally(struct CharacterSheet **combatants, i
     return lowest;
 }
 
+
+// q-tables
 void q_table_diagnostics_target(const char *name, const struct QLearner *learner) {
     int visited_states = 0;
     int reachable_states = 0;
@@ -591,8 +734,8 @@ void q_table_diagnostics_action_attack_spell(const char *name, const struct QLea
             int tmp = s;
             int buffed = tmp % 2;
             tmp /= 2;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int their_hp = tmp % 3; 
@@ -634,8 +777,8 @@ void q_table_diagnostics_bonus_action_attack_spell(const char *name, const struc
             int tmp = s;
             int buffed = tmp % 2;
             tmp /= 2;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int their_hp = tmp % 3; 
@@ -675,8 +818,8 @@ void q_table_diagnostics_action_healing_spell(const char *name, const struct QLe
     if (verbose_mode) {
         for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
             int tmp = s;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int ally_hp = tmp % 4; 
@@ -716,8 +859,8 @@ void q_table_diagnostics_bonus_action_healing_spell(const char *name, const stru
     if (verbose_mode) {
         for (int s = 0; s < NUM_HEALING_SPELL_STATES; s++) {
             int tmp = s;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int ally_hp = tmp % 4; 
@@ -759,8 +902,8 @@ void q_table_diagnostics_action_buff_spell(const char *name, const struct QLearn
             int tmp = s;
             int enemies_remaining = tmp % 3;
             tmp /= 3;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int ally_hp = tmp % 4; 
@@ -802,8 +945,8 @@ void q_table_diagnostics_bonus_action_buff_spell(const char *name, const struct 
             int tmp = s;
             int enemies_remaining = tmp % 3;
             tmp /= 3;
-            int slots = tmp % 3;
-            tmp /= 3;
+            int slots = tmp % 5;
+            tmp /= 5;
             int dist = tmp % 4; 
             tmp /= 4;
             int ally_hp = tmp % 4; 
@@ -820,64 +963,4 @@ void q_table_diagnostics_bonus_action_buff_spell(const char *name, const struct 
             }
         }
     }
-}
-
-int count_list_items(const char *list) {
-    int count = 0;
-    char scratch[MAX_NAME_LEN];
-    while (get_list_item(list, count, scratch, sizeof(scratch))) {
-        count++;
-    }
-    return count;
-}
-
-int get_buff_bonus(const struct CharacterSheet *sheet, const char *stat) {
-    int bonus = 0;
-    for (int i = 0; i < sheet->buff_count; i++) {
-        struct Spell sp;
-        if (!find_spell(sheet->active_buffs[i], &sp)) {
-            continue;
-        }
-        for (int j = 0; j < sp.buff_stat_count; j++) {
-            if (strcmp(sp.buff_stats[j], stat) == 0) {
-                bonus += sp.buff_amounts[j];
-            }
-        }
-    }
-    return bonus;
-}
-
-int get_list_item(const char *list, int n, char *out, size_t out_size) {
-    // gets the nth item, returns 0 if not enough items
-    for (int i = 0; i <= n; i++) {
-        while (*list == ' ' || *list == '\t') {
-            list++;
-        }
-        if (*list == '\0' || strcmp(list, "none") == 0) {
-            return 0;
-        }
-
-        size_t j = 0;
-        while (j < out_size - 1 && list[j] != '\0' && list[j] != ',') {
-            out[j] = list[j];
-            j++;
-        }
-        while (j > 0 && (out[j - 1] == ' ' || out[j - 1] == '\t')) {
-            j--;
-        }
-        out[j] = '\0';
-
-        if (i == n) {
-            return 1;
-        }
-
-        // Advance past the comma
-        while (*list && *list != ',') {
-            list++;
-        }
-        if (*list == ',') {
-            list++;
-        }
-    }
-    return 0;
 }

@@ -1,6 +1,8 @@
 name
 level
 class
+subclass
+fighting style
 hp
 ac
 proficiency_bonus
@@ -25,6 +27,8 @@ item, item, item
 spattle
 11
 bone knight
+none
+none
 104
 22
 4
@@ -49,6 +53,8 @@ potion of superior healing
 leowarrin
 11
 rogue
+inquisitive
+none
 70
 15
 4
@@ -73,6 +79,8 @@ potion of superior healing, potion of superior healing
 erie
 11
 warlock
+great old one
+none
 91
 15
 4
@@ -90,13 +98,15 @@ spell
 none
 none
 shortsword
-eldritch blast, poison spray, circle of death, fireball (5), mind spike (5), blight (5)
+eldritch blast, poison spray, circle of death, mind spike (5), blight (5), ray of enfeeblement
 0, 0, 0, 0, 0, 3, 1, 0, 0, 0
 none
 
 edward
 11
 paladin
+ancients
+great weapon fighting
 103
 18
 4
@@ -114,13 +124,15 @@ spell
 none
 none
 longsword
-moonbeam bolt, bless, divine favor, shield of faith, magic weapon, lay on hands, guiding bolt
-0, 4, 3, 3, 0, 0, 0, 0, 0, 3
+moonbeam bolt, bless, divine favor, shield of faith, magic weapon, guiding bolt, lay on hands
+0, 4, 3, 3, 0, 0, 0, 0, 0, 0
 none
 
 izalius
 11
 rogue
+demon hunter
+none
 80
 17
 4
@@ -145,6 +157,8 @@ none
 yu-hoo
 11
 sorcerer
+pyromancy
+none
 90
 15
 4
@@ -162,12 +176,65 @@ none
 none
 none
 quarterstaff
-fire bolt, acid splash, chromatic orb, magic missile, scorching ray, fireball, vitriolic sphere, cone of cold
+fire bolt, acid splash, chromatic orb, scorching ray, fireball, vitriolic sphere, cone of cold
 0, 4, 3, 3, 3, 2, 1, 0, 0, 0
-item, item, item
+none
+
+rommul
+11
+cleric
+none
+life
+91
+20
+4
+30
+1
+0
+wisdom
+13
+14
+16
+10
+18
+8
+none
+none
+none
+mace
+sacred flame, bless, guiding bolt, healing word, inflict wounds (2), mass healing word, cure wounds (4), flame strike
+0, 4, 3, 3, 3, 2, 1, 0, 0, 0
+none
+
+ascco
+11
+fighter
+champion
+great weapon fighting
+114
+19
+4
+30
+2
+0
+none
+18
+14
+18
+10
+13
+8
+none
+none
+none
+longsword
+none
+0
+none
 
 bezual
 20
+none
 none
 500
 20
@@ -186,175 +253,6 @@ none
 poison, acid, fire
 cold, piercing
 scythe
-none
-0
-none
-
-dummy
-0
-none
-140
-18
-4
-30
-3
-0
-wisdom
-18
-14
-14
-12
-14
-8
-spell
-none
-none
-shortsword, shield
-chromatic orb
-0, 4, 0, 0, 0, 0, 0, 0, 0, 0
-none
-
-
-goblin
-0
-none
-7
-15
-2
-30
-1
-0
-none
-8
-14
-10
-10
-8
-8
-spell
-none
-none
-scimitar
-none
-0
-none
-
-orc
-0
-none
-15
-13
-2
-30
-1
-0
-none
-16
-12
-16
-7
-11
-10
-spell
-none
-none
-greataxe
-none
-0
-none
-
-spy
-0
-none
-27
-12
-2
-30
-2
-0
-none
-10
-15
-10
-12
-14
-16
-spell
-none
-none
-shortsword
-none
-0
-none
-
-bandit captain
-0
-none
-65
-15
-2
-30
-3
-0
-none
-15
-16
-14
-14
-11
-14
-spell
-none
-none
-scimitar, dagger
-none
-0
-none
-
-chimera
-0
-none
-114
-14
-3
-30
-3
-0
-none
-19
-11
-19
-3
-14
-10
-spell
-none
-none
-chimera bite, chimera horns, chimera claws
-none
-0
-none
-
-frost giant
-0
-none
-138
-15
-3
-40
-2
-0
-none
-23
-9
-21
-9
-10
-12
-spell
-none
-none
-large greataxe
 none
 0
 none

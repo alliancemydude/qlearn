@@ -22,6 +22,7 @@ int read_string_field(FILE *file, char *out, size_t out_size);
 bool list_contains(const char *list, const char *item);
 void first_weapon(const char *list, char *out, size_t out_size);
 void second_weapon(const char *list, char *out, size_t out_size);
+void end_of_turn(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants);
 
 int sign(int n);
 int roll(int dice);
@@ -31,6 +32,8 @@ int spellcasting_modifier(const struct CharacterSheet *sheet);
 int get_distance(const struct CharacterSheet *a, const struct CharacterSheet *b);
 int point_in_cone(const struct CharacterSheet *origin, const struct CharacterSheet *point, double axis_x, double axis_y, double len, double half_angle_rad);
 
+int ally_adjacent(struct CharacterSheet *enemy, struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count);
+void sort_enemies_for_actor(struct CharacterSheet *actor, struct CharacterSheet **enemies, int enemy_count, struct CharacterSheet **combatants, int combatant_count);
 struct CharacterSheet *get_target_by_action(struct CharacterSheet *actor, struct CharacterSheet **combatants, int combatant_count, int action);
 struct CharacterSheet *find_nearest_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);
 struct CharacterSheet *find_lowest_hp_enemy(struct CharacterSheet **combatants, int combatant_count, struct CharacterSheet *actor);

@@ -18,7 +18,7 @@ void cast_learned_buff_spell(struct CharacterSheet *attacker, struct CharacterSh
 
 void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, int action_type, int count, struct CharacterSheet **combatants);
 
-void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell);
+void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell, int count, struct CharacterSheet **combatants);
 void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Spell *spell, int count, struct CharacterSheet **combatants);
 void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell, int count, struct CharacterSheet **combatants);
 

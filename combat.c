@@ -19,7 +19,7 @@ int attack_ability_modifier(const struct CharacterSheet *attacker, const struct 
 }
 
 int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender, const struct Weapon *w, int d20, bool off_hand, int count, 
-    struct CharacterSheet **combatants, bool has_advantage) {
+    struct CharacterSheet **combatants, bool has_advantage, bool has_disadvantage) {
     // Roll damage
     int damage = 0;
     if (!off_hand) {
@@ -35,10 +35,8 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
 
     for (int i = 0; i < die_num; i++) {
         int roll_num = roll(die_type);
-        if (strcmp(attacker->name, "edward") == 0) {
-            // for now, only edward gets fighting style feats. i'll make this proper later
+        if (strcmp(attacker->fighting_style, "great weapon fighting")) {
             if (roll_num < 3) {
-                // great weapon fighting. 1-2s are treated as a 3. 
                 roll_num = 3;
             }
         }
@@ -47,7 +45,7 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
 
     // do sneak attack
     if (strcmp(attacker->class, "rogue") == 0 && !attacker->sneak_attacked_this_turn){
-        damage += sneak_attack(attacker, defender, combatants, count, has_advantage);
+        damage += sneak_attack(attacker, defender, combatants, count, has_advantage, has_disadvantage);
     }
 
     // add radiant strikes for paladins
@@ -87,19 +85,15 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     }
 
     // Nat 20, double die (until changed to house rule)
-    if (d20 == 20) {
+    if (d20 == 20 || (strcmp(attacker->subclass, "champion") == 0 && d20 == 19)) {
         for (int i = 0; i < die_num; i++) {
             damage += roll(die_type);
         }
     }
 
-    // damage bonus
+    // weapon damage bonus
     if (w->damage_bonus > 0) {
         damage += w->damage_bonus;
-    }
-
-    if (damage < 0) {
-        damage = 0;
     }
 
     // Resistance and immunity
@@ -112,6 +106,16 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
     // uncanny dodge for rogues
     if (strcmp(defender->class, "rogue") == 0 && defender->level > 4 && defender->has_reaction) {
         damage = uncanny_dodge(defender, damage);
+    }
+
+    // ray of enfeeblement check for strength-based weapons
+    if (attacker->enfeebled && !list_contains(w->properties, "finesse")) {
+        damage = damage / 2;
+    }
+
+    // prevent negatives
+    if (damage < 0) {
+        damage = 0;
     }
 
     // Take damage
@@ -178,7 +182,6 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
 
     // check if the attack is ranged
     bool is_ranged = (w->distance_range > 0) && (dist > w->melee_range);
-
     int effective_range = w->melee_range;
     if (is_ranged) {
         effective_range = w->distance_range;
@@ -196,10 +199,13 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     int d20 = roll(20);
 
     // break compelled duel if the caster attempts to attack another target
+    // do this later
+    /*
     if (list_contains(attacker->concentrating_on, "compelled duel") && !defender->compelled_to_duel) {
         
     }
-
+    */
+    
     // do advantage/disadvantage logic
     bool has_advantage = false;
     bool has_disadvantage = false;
@@ -266,41 +272,11 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     // deal damage
-    int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants, has_advantage);
+    int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants, has_advantage, has_disadvantage);
 
     // if this is a paladin, decide if they want to divine smite
     if (strcmp(attacker->class, "paladin") == 0 && defender->hp > 0) {
-        int slot = 0;
-        for (int level = 1; level <= 3; level++) {
-            if (attacker->spell_slots[level] > 0) { 
-                slot = level;
-                break;
-            }
-        }
-        if (slot > 0) {
-            int expected_dmg = (slot + 1) * 4;   // avg of (slot+1)d8
-            // smite if the target has meaningful HP left, or if it would finish them
-            bool worth_it = (defender->hp > expected_dmg) || (defender->hp <= expected_dmg && defender->hp > 4);
-            if (worth_it) {
-                attacker->spell_slots[slot]--;
-                int smite_damage = 0;
-                for (int i = 0; i < slot + 1; i++) {
-                    if (list_contains(defender->resistances, "radiant")) {
-                        smite_damage += roll(8) / 2;
-                    } else if (list_contains(defender->immunities, "radiant")) {
-                        smite_damage += 0;
-                    } else {
-                        smite_damage += roll(8);
-                    }
-                }
-                damage += smite_damage;
-
-                defender->hp -= damage;
-
-                attacker->damage_dealt += damage;
-                defender->damage_taken += damage;
-            }
-        }
+        divine_smite(attacker, defender);
     }
 
     if (verbose_mode) {

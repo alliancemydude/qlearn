@@ -180,15 +180,54 @@ void execute_bonus_action_slot_action(int action_id, struct CharacterSheet *atta
             attacker->amount_of_items--;
 
     } else if (action_id == 3) {
-        // disengage
-        attacker->disengaging = true;
-        if (verbose_mode) {
-            printf("BONUS ACTION: %s is disengaging\n", attacker->name);
+        if (strcmp(attacker->class, "rogue") == 0) {
+            // disengage
+            attacker->disengaging = true;
+            if (verbose_mode) {
+                printf("BONUS ACTION: %s is disengaging\n", attacker->name);
+            }
+        } else if (strcmp(attacker->class, "fighter") == 0 && attacker->has_second_wind) {
+            // second wind
+            int before = attacker->hp;
+            attacker->hp += roll(10);
+            attacker->hp += attacker->level;
+
+            // prevent healing overflow
+            if (attacker->hp > attacker->max_hp) {
+                attacker->hp = attacker->max_hp;
+            }
+
+            // subtract overhealing
+            attacker->healing_done += attacker->hp - before;
+
+            attacker->has_second_wind = false;
         }
+        
     } else if (action_id == 4) {
         // dash
         attacker->num_dashes++;
         move(attacker, defender, learner, combatants, count);
+    } else if (action_id == 5) {
+        int wisdom_check = roll(20) + ability_modifier(attacker->wisdom);
+        int charisma_check = roll(20) + ability_modifier(defender->charisma);
+        for (int i = 0; i < count; i++) {
+            if (combatants[i] == NULL) {
+                continue;
+            }
+            if (combatants[i]->team == attacker->team) {
+                continue;
+            }
+            if (combatants[i]->hp < 1) {
+                continue;
+            }
+            if (combatants[i]->insightful) {
+                combatants[i]->insightful = false;
+            }
+        }
+        if (wisdom_check >= charisma_check) {
+            defender->insightful = true;
+        }
+        
     }
 }
 
@@ -234,25 +273,8 @@ void act(int actionorder, struct CharacterSheet *attacker, struct CharacterSheet
     }
 
     // Take end of turn spell effect
-    if (attacker->vitriolic_sphere_saved == false) {
-        // unsuccessful save, take damage
-        int damage = 0;
-        for (int d = 0; d < 5; d++) {
-            damage += roll(4);
-        }
-
-        // handle resistance/immunity
-        if (list_contains(attacker->immunities, "acid")) {
-            damage = 0;
-        } else if (list_contains(attacker->resistances, "acid")) {
-            damage = damage / 2;
-        }
-
-        if (damage > 0) {
-            attacker->hp -= damage;
-            check_reaction_damaged(defender, attacker, count, combatants);
-        }
-    }
+    end_of_turn(attacker, defender, count, combatants);
+    
 }
 
 void action(struct CharacterSheet *attacker, struct CharacterSheet *defender, struct CharacterSheet *lowest_ally, struct QLearner *learner,
@@ -393,10 +415,18 @@ void bonus_action(struct CharacterSheet *attacker, struct CharacterSheet *defend
         valid[num_valid++] = 2;
     }
 
-    // 3, 4 — cunning actions
+    // 3, 4 — cunning actions. 5 perhaps?
     if (strcmp(attacker->class, "rogue") == 0) {
         valid[num_valid++] = 3; // disengage
         valid[num_valid++] = 4; // dash
+        if (strcmp(attacker->subclass, "inquisitive") == 0) {
+            valid[num_valid++] = 5;
+        }
+    }
+
+    // 3 (kinda) second wind
+    if (strcmp(attacker->class, "fighter") == 0) {
+        valid[num_valid++] = 3; // second wind
     }
 
     if (num_valid == 0) {
