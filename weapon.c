@@ -98,6 +98,8 @@ int get_weapon_slot(const char *list, int slot, struct Weapon *out) {
         first_weapon(list, name, sizeof(name));
     } else if (slot == 1) {
         second_weapon(list, name, sizeof(name));
+    } else if (slot == 2) {
+        third_weapon(list, name, sizeof(name));
     } else {
         return 0;
     }

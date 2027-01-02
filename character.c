@@ -33,11 +33,9 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
 
-    // hp
-    if (!read_int_field(file, &sheet->hp)) {
-        return 0;
-    }
-    sheet->max_hp = sheet->hp;
+    // hp (pre-calculation)
+    sheet->hp = 0;
+    sheet->max_hp = 0;
 
     // ac
     if (!read_int_field(file, &sheet->ac)) {
@@ -102,6 +100,28 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
         return 0;
     }
 
+    // calculate hp uhhhh i'll write this out later
+    int hit_die_type = 0;
+    if (strcmp(sheet->class, "barbarian") == 0) {
+        hit_die_type = 12;
+    } else if (strcmp(sheet->class, "fighter") == 0 || strcmp(sheet->class, "paladin") == 0 || strcmp(sheet->class, "ranger") == 0) {
+        hit_die_type = 10;
+    } else if (strcmp(sheet->class, "artificer") == 0 || strcmp(sheet->class, "bard") == 0 || strcmp(sheet->class, "cleric") == 0 ||
+               strcmp(sheet->class, "druid") == 0 || strcmp(sheet->class, "monk") == 0 || strcmp(sheet->class, "rogue") == 0 || strcmp(sheet->class, "warlock") == 0) {
+        hit_die_type = 8;
+    } else if (strcmp(sheet->class, "sorcerer") == 0 || strcmp(sheet->class, "wizard") == 0) {
+        hit_die_type = 6;
+    }
+    int hp_calculation = hit_die_type + ability_modifier(sheet->constitution);
+    for (int i = 0; i < sheet->level - 1; i++) {
+        hp_calculation += (hit_die_type / 2) + 1 + ability_modifier(sheet->constitution);
+    }
+    if (hp_calculation < sheet->level) {
+        hp_calculation = sheet->level;
+    }
+    sheet->hp = hp_calculation;
+    sheet->max_hp = sheet->hp;
+
     // status effects
     sheet->blinded = false;
     sheet->frightened = false;
@@ -120,6 +140,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->vitriolic_sphere_saved = true;
     sheet->enfeebled = false;
     sheet->compelled_to_duel = false;
+    sheet->held = false;
 
     // stat tracking
     sheet->num_weapon_attacks = 0;
@@ -154,6 +175,7 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     sheet->ally_nearby = false;
     sheet->sneak_attacked_this_turn = false;
     sheet->insightful = false;
+    sheet->hidden = false;
 
     // paladin stuff
     sheet->lay_on_hands = 5 * sheet->level;
@@ -167,6 +189,12 @@ int read_character(FILE *file, struct CharacterSheet *sheet) {
     } else if (sheet->level > 8) {
         sheet->has_indomitable = 1;
     }
+
+    // barbarian stuff
+    sheet->enraged = false;
+
+    // bard stuff
+    sheet->bardic_inspiration_casts = ability_modifier(sheet->charisma);
 
 
 

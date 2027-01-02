@@ -23,10 +23,11 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *lowest_ally, const struct Spell *spell, int count, struct CharacterSheet **combatants);
 
 int spell_id_of(const char *name);
-void get_valid_spell_ids(const struct CharacterSheet *attacker, int spell_type, int casting_time, int *valid_ids, int *num_valid);
+void get_valid_spell_ids(const struct CharacterSheet *attacker, const struct CharacterSheet *defender, int spell_type, int casting_time, int *valid_ids, int *num_valid);
 bool can_cast_spells(const struct CharacterSheet *attacker, int action_type);
 
 void concentration_check(struct CharacterSheet *defender, int count, struct CharacterSheet **combatants, int damage);
+void end_concentration(struct CharacterSheet *caster, struct CharacterSheet **combatants, int count);
 
 int load_spells(const char *path, int (*reader)(FILE *, struct Spell *));
 int load_all_spells(void);

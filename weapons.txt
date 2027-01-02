@@ -28,8 +28,20 @@ dagger
 0
 piercing
 5
-20
+0
 finesse
+
+throwing dagger
+1
+4
+0
+0
+0
+piercing
+5
+20
+none
+
 
 handaxe
 1
@@ -119,17 +131,6 @@ piercing
 0
 finesse
 
-rapier (+1)
-1
-8
-0
-0
-1
-piercing
-5
-0
-finesse
-
 scimitar
 1
 6
@@ -174,39 +175,6 @@ slashing
 0
 two-handed
 
-chimera bite
-2
-6
-0
-0
-0
-piercing
-5
-0
-none
-
-chimera horns
-1
-12
-0
-0
-0
-bludgeoning
-5
-0
-none
-
-chimera claws
-2
-6
-0
-0
-0
-slashing
-5
-0
-none
-
 hand crossbow
 1
 6
@@ -228,17 +196,6 @@ piercing
 5
 100
 two-handed
-
-spine
-1
-10
-0
-0
-0
-slashing
-10
-0
-finesse
 
 scythe
 6

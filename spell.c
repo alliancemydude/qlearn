@@ -67,12 +67,12 @@ void cast_learned_attack_spell(struct CharacterSheet *attacker, struct Character
     struct CharacterSheet **combatants) {
     int valid_ids[MAX_SPELLS];
     int num_valid = 0;
-    get_valid_spell_ids(attacker, SPELL_ATTACK, action_type, valid_ids, &num_valid);
+    get_valid_spell_ids(attacker, defender, SPELL_ATTACK, action_type, valid_ids, &num_valid);
     if (num_valid == 0) {
         return;
     }
 
-    int state = encode_attack_spell_state(attacker, defender);
+    int state = encode_attack_spell_state(attacker, defender, combatants, count);
     int hp_me_before = attacker->hp;
     int hp_them_before = defender->hp;
     bool kill = false;
@@ -84,10 +84,43 @@ void cast_learned_attack_spell(struct CharacterSheet *attacker, struct Character
     } else {
         chosen_id = pick_bonus_action_attack_spell(learner, state, valid_ids, num_valid);
     }
-    
 
+    int team_ally_before = 0;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i] == attacker) {
+            continue;
+        }
+        if (combatants[i]->team != attacker->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        team_ally_before += combatants[i]->hp;
+    }
+    
     struct Spell spell = spell_table[chosen_id];
     cast_attack_spell(attacker, defender, &spell, count, combatants);
+
+    int team_ally_after = 0;
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i] == attacker) {
+            continue;
+        }
+        if (combatants[i]->team != attacker->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        team_ally_after += combatants[i]->hp;
+    }
 
     // reward
     if (defender->hp < 1) {
@@ -96,9 +129,9 @@ void cast_learned_attack_spell(struct CharacterSheet *attacker, struct Character
     if (attacker->hp < 1) {
         died = true;
     }
-    double reward = compute_turn_reward(hp_me_before, attacker->hp, hp_them_before, defender->hp, 0, 0, kill, died);
+    double reward = compute_turn_reward(hp_me_before, attacker->hp, hp_them_before, defender->hp, team_ally_before, team_ally_after, kill, died);
 
-    int next_state = encode_attack_spell_state(attacker, defender);
+    int next_state = encode_attack_spell_state(attacker, defender, combatants, count);
 
     if (action_type == 1) {
         update_action_attack_spell_q(learner, state, chosen_id, next_state, reward);
@@ -117,7 +150,7 @@ void cast_learned_heal_spell(struct CharacterSheet *attacker, struct CharacterSh
 
     int valid_ids[MAX_SPELLS];
     int num_valid = 0;
-    get_valid_spell_ids(attacker, SPELL_HEALING, action_type, valid_ids, &num_valid);
+    get_valid_spell_ids(attacker, lowest_ally, SPELL_HEALING, action_type, valid_ids, &num_valid);
     if (num_valid == 0) {
         return;
     }
@@ -161,7 +194,7 @@ void cast_learned_buff_spell(struct CharacterSheet *attacker, struct CharacterSh
 
         int valid_ids[MAX_SPELLS];
         int num_valid = 0;
-        get_valid_spell_ids(attacker, SPELL_BUFF, action_type, valid_ids, &num_valid);
+        get_valid_spell_ids(attacker, lowest_ally, SPELL_BUFF, action_type, valid_ids, &num_valid);
         if (num_valid == 0) {
             return;
         }
@@ -223,6 +256,27 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             continue;
         }
 
+        // only get spells in range
+        int effective_range = spell.range;
+        if (spell.range == -1) {
+            effective_range = DEFAULT_MELEE_RANGE;
+        } else if (effective_range == 0) {
+            effective_range = DEFAULT_MAP_SIZE;
+        }
+        int dist = 0;
+        if (spell.type == SPELL_ATTACK) {
+            dist = get_distance(attacker, defender);
+        } else {
+            if (lowest_ally == NULL) {
+                continue; // no ally to heal or buff
+            }
+            dist = get_distance(attacker, lowest_ally);
+        }
+        
+        if (dist > effective_range) {
+            continue;
+        }
+
         // Cantrips are always castable, leveled spells need a slot at their level.
         if ((spell.level == 0 || attacker->spell_slots[spell.level] > 0) && spell.casting_time == action_type) {
             safe_copy(castable[castable_count], MAX_NAME_LEN, spell_name);
@@ -233,11 +287,11 @@ void cast_random_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     if (castable_count == 0) {
         if (verbose_mode) {
             if (action_type == 1) {
-                printf("%s has no castable action spells (in cast_random_spell)\n", attacker->name);
+                printf("        %s has no castable action spells (in cast_random_spell)\n", attacker->name);
             } else if (action_type == 2) {
-                printf("%s has no castable bonus action spells (in cast_random_spell)\n", attacker->name);
+                printf("        %s has no castable bonus action spells (in cast_random_spell)\n", attacker->name);
             } else {
-                printf("Somehow action_type is not valid for a spell\n");
+                printf("        Somehow action_type is not valid for a spell\n");
             }
         }
         return;
@@ -267,13 +321,16 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     }
     // stop if the defender is dead
     if (defender->hp < 1) {
+        if (verbose_mode) {
+            printf("        %s tried to use an attack spell on a corpse\n", attacker->name);
+        }
         return;
     }
 
     // leveled spells need a slot at their level
     if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
         if (verbose_mode) {
-            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+            printf("        %s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
         }
         return;
     }
@@ -287,9 +344,10 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         effective_range = DEFAULT_MAP_SIZE;
     }
 
+    // return if the target is out of range
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("%s is out of range of an attack spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            printf("        %s is out of range of an attack spell from %s (%d ft > %d ft)\n", defender->name, attacker->name, dist, effective_range);
         }
         return;
     }
@@ -297,10 +355,6 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
     // remove a spell slot
     if (spell->level > 0) {
         attacker->spell_slots[spell->level]--;
-    }
-
-    if (verbose_mode) {
-        printf("ACTION: %s casts %s at %s\n", attacker->name, spell->name, defender->name);
     }
 
     // count spell as casted
@@ -338,6 +392,15 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             if (attacker->prone) {
                 has_disadvantage = true;
             }
+            // have disadvantage if under compelled duel and attempting to attack someone else
+            if (attacker->compelled_to_duel && !list_contains(defender->concentrating_on, "compelled duel")) {
+                has_disadvantage = true;
+            }
+            // being hidden gives advantage
+            if (attacker->hidden) {
+                has_advantage = true;
+            }
+            // being "threatened" (within 5 feet) gives disadvantage
             struct CharacterSheet *closest_enemy = find_nearest_enemy(combatants, count, attacker);
             if (closest_enemy != NULL && get_distance(attacker, closest_enemy) <= 5) {
                 has_disadvantage = true;
@@ -359,14 +422,17 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             }
 
             // make an attack roll
-            int attack_roll = d20 + spell_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "spell_attack");
+            int attack_roll = d20 + spell_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "spell_attack") + attacker->bardic_inspiration;
+            if (attacker->bardic_inspiration > 0) {
+                attacker->bardic_inspiration = 0;
+            }
 
             // get defender AC
             int effective_ac = defender->ac + defender->ac_bonus + get_buff_bonus(defender, "ac");
 
             if (attack_roll < effective_ac) {
                 if (verbose_mode) {
-                    printf("  %s attack roll: %d vs AC %d — MISS\n", spell->name, attack_roll, defender->ac);
+                    printf("        %s casts %s at %s for 0 damage - MISS\n", attacker->name, spell->name, defender->name);
                 }
                 continue;
             }
@@ -413,7 +479,7 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 if (strcmp(combatants[i]->class, "paladin") != 0) {
                     continue;
                 }
-                if (get_distance(attacker, combatants[i]) <= 10) {
+                if (get_distance(defender, combatants[i]) <= 10) {
                     near_paladin = true;
                     break;
                 }
@@ -429,15 +495,25 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 attacker->num_spell_hits++;
                 damage += ray_damage;
                 check_reaction_damaged(attacker, defender, count, combatants);
-
-                // do ray of enfeeblement logic
-                if (strcmp(spell->name, "ray of enfeeblement") == 0) {
-                    defender->enfeebled = true;
-                }
             }
 
+            if (verbose_mode) {
+                printf("        %s casts %s at %s for %d %s damage", attacker->name, spell->name, defender->name, damage, spell->damage_type);
+            }
+
+            if (verbose_mode && j != num_attacks - 1) {
+                printf("\n");
+            }
+
+            // raulothim's psychic lance logic, do later
+            /*
+            if (strcmp(spell->name, "raulothim's psychic lance") == 0) {
+
+            }
+            */
+
             // do concentration checks for defenders
-            concentration_check(defender, count, combatants, damage);
+            concentration_check(defender, count, combatants, ray_damage);
 
             if (defender->hp < 1) {
                 break;
@@ -451,12 +527,19 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
         // determine creatures in range of the spell
         struct CharacterSheet *in_spell[MAX_COMBATANTS];
         int adjacent_count = 0;
+        int saved_by_subclass = spell->level + 1;
         for (int i = 0; i < count; i++) {
             if (spell->damage_radius == 0) {
-                // no radius, no adjacent damage
-                continue;
+                // no radius, no adjacent damage. the only person affected is the main target
+                in_spell[i] = defender;
+                adjacent_count++;
+                break;
             }
             if (combatants[i]->hp < 1) {
+                continue;
+            }
+            if (strcmp(attacker->subclass, "evocation") == 0 && saved_by_subclass > 0) {
+                saved_by_subclass--;
                 continue;
             }
             if (strcmp(spell->shape, "circle") == 0) {
@@ -482,14 +565,14 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 double half_angle = atan(0.5);
                 double len = (double)spell->damage_radius; // cone length is stored in damage radius
 
-                for (int i = 0; i < count; i++) {
-                    if (combatants[i]->hp < 1) {
-                        continue;
-                    }
-                    if (point_in_cone(attacker, combatants[i], ax, ay, len, half_angle)) {
-                        if (adjacent_count < MAX_COMBATANTS) {
-                            in_spell[adjacent_count++] = combatants[i];
-                        }
+                // casters shouldn't be in their own cone damage
+                if (strcmp(combatants[i]->name, attacker->name) == 0) {
+                    continue;
+                }
+
+                if (point_in_cone(attacker, combatants[i], ax, ay, len, half_angle) && strcmp(defender->name, combatants[i]->name) != 0) {
+                    if (adjacent_count < count) {
+                        in_spell[adjacent_count++] = combatants[i];
                     }
                 }
             }
@@ -502,9 +585,14 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
             int save_bonus = save_bonus_for_ability(enemy, spell->save_ability);
             int save_roll = roll(20) + save_bonus;
 
-            if (strcmp(attacker->class, "fighter") == 0 && attacker->has_indomitable > 0 && save_roll < save_dc) {
+            // skip the primary target (they were already hit)
+            if (enemy == defender) {
+                continue;
+            }
+
+            if (strcmp(enemy->class, "fighter") == 0 && enemy->has_indomitable > 0 && save_roll < save_dc) {
                 save_roll = roll(20) + save_bonus;
-                attacker->has_indomitable--;
+                enemy->has_indomitable--;
             }
 
             // determine if saved or not
@@ -532,12 +620,14 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 if (spell->half_on_save == 1) {
                     // deal half damage on a save
                     damage = damage / 2;
-
-                    if (strcmp(enemy->class, "rogue") == 0 && enemy->level > 6 && strcmp(spell->save_ability, "dexterity") == 0) {
-                        // rogues above level 6 take no damage from saved dex attacks
-                        damage = 0;
-                    }
+                } else if (spell->level == 0 && strcmp(attacker->subclass, "evocation") == 0) {
+                    damage = damage / 2;
                 } else {
+                    damage = 0;
+                }
+
+                if (strcmp(enemy->class, "rogue") == 0 && enemy->level > 6 && strcmp(spell->save_ability, "dexterity") == 0) {
+                    // rogues above level 6 take no damage from saved dex attacks
                     damage = 0;
                 }
             }
@@ -560,24 +650,37 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
                 if (combatants[i]->hp < 1) {
                     continue;
                 }
-                if (strcmp(combatants[i]->subclass, "ancients") != 0 && combatants[i]->level > 6) {
+                if (!(strcmp(combatants[i]->class, "paladin") == 0 && strcmp(combatants[i]->subclass, "ancients") == 0 && combatants[i]->level > 6)) {
                     continue;
                 }
-                if (get_distance(attacker, combatants[i]) <= 10) {
+                if (get_distance(defender, combatants[i]) <= 10) {
                     damage /= 2;
                 }
             }
 
             // set concentration
             if (spell->concentration > 0) {
+                if (attacker->concentrating && strcmp(attacker->concentrating_on, spell->name) != 0) {
+                    end_concentration(attacker, combatants, count);
+                }
                 attacker->concentrating = true;
                 attacker->concentration_turns_remaining = spell->concentration;
-                strcpy(attacker->concentrating_on, spell->name);
+                safe_copy(attacker->concentrating_on, sizeof(attacker->concentrating_on), spell->name);
             }
 
             // spell effect
             if ((strcmp(spell->name, "vitriolic sphere") == 0) && !saved) {
                 enemy->vitriolic_sphere_saved = false;
+            }
+
+            // do hold person logic
+            if (strcmp(spell->name, "hold person") == 0 && !saved) {
+                defender->paralyzed = true;
+            }
+
+            // do ray of enfeeblement logic
+            if (strcmp(spell->name, "ray of enfeeblement") == 0 && !saved) {
+                defender->enfeebled = true;
             }
 
             if (damage > 0) {
@@ -588,19 +691,26 @@ void cast_attack_spell(struct CharacterSheet *attacker, struct CharacterSheet *d
 
             // do concentration checks for defenders
             concentration_check(enemy, count, combatants, damage);
-            
-
-            if (verbose_mode && damage > 0) {
-                printf("%s was hit by %s's %s for %d %s damage\n", enemy->name, attacker->name, spell->name, damage, spell->damage_type);
-            }
 
             if (damage > 0) {
                 attacker->num_spell_hits++;
             }
+
+            if (verbose_mode && i == 0) {
+                printf("for %d %s damage", damage, spell->damage_type);
+            } else if (verbose_mode && i != 0) {
+                printf("        %s casts %s at %s for %d %s damage", attacker->name, spell->name, enemy->name, damage, spell->damage_type);
+            }
+
+            if (verbose_mode && i != adjacent_count - 1) {
+                printf("\n");
+            }
         }
         
     }
-
+    if (verbose_mode) {
+        printf("\n");
+    }
     
 }
 
@@ -617,7 +727,7 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
     // leveled spells need a slot at their level
     if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
         if (verbose_mode) {
-            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+            printf("        %s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
         }
         return;
     }
@@ -633,7 +743,7 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
 
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("%s is out of range of a healing spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+            printf("        %s is out of range of a healing spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
         }
         return;
     }
@@ -644,7 +754,7 @@ void cast_healing_spell(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     if (verbose_mode) {
-        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+        printf("        %s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
     }
 
     // set a baseline for hp
@@ -735,7 +845,7 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
     // leveled spells need a slot at their level
     if (spell->level > 0 && attacker->spell_slots[spell->level] <= 0) {
         if (verbose_mode) {
-            printf("%s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
+            printf("        %s has no level %d spell slots for %s\n", attacker->name, spell->level, spell->name);
         }
         return;
     }
@@ -743,10 +853,6 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
     // remove a spell slot
     if (spell->level > 0) {
         attacker->spell_slots[spell->level]--;
-    }
-
-    if (verbose_mode) {
-        printf("%s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
     }
 
     if (strcmp(spell->name, "bless") == 0) {
@@ -766,6 +872,9 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
             int effective_range = spell->range;
 
             if (dist > effective_range) {
+                if (verbose_mode) {
+                    printf("        %s is out of range of a buff spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+                }
                 continue;
             }
 
@@ -793,6 +902,10 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
                 combatants[i]->buff_count++;
                 attacker->buffs_cast++;
             }
+
+            if (verbose_mode) {
+                printf("        %s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+            }
         }
     } else {
         // otherwise it's a single target buff
@@ -806,7 +919,7 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
 
         if (dist > effective_range) {
             if (verbose_mode) {
-                printf("%s is out of range of a buff spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
+                printf("        %s is out of range of a buff spell (%d ft > %d ft)\n", attacker->name, dist, effective_range);
             }
             return;
         }
@@ -828,13 +941,20 @@ void cast_buff_spell(struct CharacterSheet *attacker, struct CharacterSheet *low
             lowest_ally->buff_count++;
             attacker->buffs_cast++;
         }
+
+        if (verbose_mode) {
+            printf("        %s casts %s at %s\n", attacker->name, spell->name, lowest_ally->name);
+        }
     }
 
     // set concentration
     if (spell->concentration > 0) {
+        if (attacker->concentrating && strcmp(attacker->concentrating_on, spell->name) != 0) {
+            end_concentration(attacker, combatants, count);
+        }
         attacker->concentrating = true;
         attacker->concentration_turns_remaining = spell->concentration;
-        strcpy(attacker->concentrating_on, spell->name);
+        safe_copy(attacker->concentrating_on, sizeof(attacker->concentrating_on), spell->name);
     }
 }
 
@@ -855,40 +975,68 @@ void concentration_check(struct CharacterSheet *defender, int count, struct Char
             }
         }
         if (concentration_goal > d20 + ability_modifier(defender->constitution)) {
-            defender->concentrating = false;
-            defender->concentration_turns_remaining = 0;
+            end_concentration(defender, combatants, count);
+        }
+    }
+}
 
-            // remove the buff from all allies
-            const char *conc_name = defender->concentrating_on;
-            for (int i = 0; i < count; i++) {
-                if (combatants[i] == NULL) {
-                    continue;
-                }
-                if (combatants[i]->team != defender->team) {
-                    continue;
-                }
-                if (combatants[i]->hp < 1) {
-                    continue;
-                }
-                if (combatants[i]->buff_count < 1) {
-                    continue;
-                }
+void end_concentration(struct CharacterSheet *caster, struct CharacterSheet **combatants, int count) {
+    if (!caster->concentrating) {
+        return;
+    }
+    const char *conc_name = caster->concentrating_on;
 
-                // remove the buff from the associated field
-                for (int b = 0; b < combatants[i]->buff_count; b++) {
-                    if (strcmp(combatants[i]->active_buffs[b], conc_name) == 0) {
-                        // shift the rest down
-                        for (int k = b; k < combatants[i]->buff_count - 1; k++) {
-                            safe_copy(combatants[i]->active_buffs[k], MAX_NAME_LEN, combatants[i]->active_buffs[k + 1]);
-                            combatants[i]->active_buff_turns[k] = combatants[i]->active_buff_turns[k + 1];
-                        }
-                        combatants[i]->buff_count--;
-                        break;
-                    }
+    // remove the buff from the caster's team
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i]->team != caster->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (combatants[i]->buff_count < 1) {
+            continue;
+        }
+        for (int b = 0; b < combatants[i]->buff_count; b++) {
+            if (strcmp(combatants[i]->active_buffs[b], conc_name) == 0) {
+                for (int k = b; k < combatants[i]->buff_count - 1; k++) {
+                    safe_copy(combatants[i]->active_buffs[k], MAX_NAME_LEN, combatants[i]->active_buffs[k + 1]);
+                    combatants[i]->active_buff_turns[k] = combatants[i]->active_buff_turns[k + 1];
                 }
+                combatants[i]->buff_count--;
+                break;
             }
         }
     }
+
+    // clear the debuffs from the enemy team
+    for (int i = 0; i < count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i]->team == caster->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        if (strcmp(conc_name, "ray of enfeeblement") == 0) {
+            combatants[i]->enfeebled = false;
+        }
+        else if (strcmp(conc_name, "hold person") == 0) {
+            combatants[i]->paralyzed = false;
+        }
+        else if (strcmp(conc_name, "compelled duel") == 0) {
+            combatants[i]->compelled_to_duel = false;
+        }
+    }
+
+    caster->concentrating = false;
+    caster->concentration_turns_remaining = 0;
+    safe_copy(caster->concentrating_on, sizeof(caster->concentrating_on), "none");
 }
 
 int spell_id_of(const char *name) {
@@ -899,7 +1047,7 @@ int spell_id_of(const char *name) {
     return -1;
 }
 
-void get_valid_spell_ids(const struct CharacterSheet *attacker, int spell_type, int casting_time, int *valid_ids, int *num_valid) {
+void get_valid_spell_ids(const struct CharacterSheet *attacker, const struct CharacterSheet *defender, int spell_type, int casting_time, int *valid_ids, int *num_valid) {
     *num_valid = 0;
     int total = count_list_items(attacker->spells);
     for (int i = 0; i < total; i++) {
@@ -920,6 +1068,18 @@ void get_valid_spell_ids(const struct CharacterSheet *attacker, int spell_type, 
             continue;
         }
         if (sp.level > 0 && attacker->spell_slots[sp.level] <= 0) {
+            continue;
+        }
+
+        // range checks, excluse out of range spells
+        int effective_range = sp.range;
+        if (sp.range == -1) {
+            effective_range = DEFAULT_MELEE_RANGE;
+        } else if (effective_range == 0) {
+            effective_range = DEFAULT_MAP_SIZE;
+        }
+        int dist = get_distance(attacker, defender);
+        if (dist > effective_range) {
             continue;
         }
 

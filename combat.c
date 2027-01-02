@@ -33,9 +33,12 @@ int deal_damage(struct CharacterSheet *attacker, struct CharacterSheet *defender
         die_type = w->versatile_die_type;
     }
 
+    // great weapon fighting only applies to two-handed / versatile melee weapons
+    bool is_two_handed = list_contains(w->properties, "two-handed") || w->versatile_die_num > 0;
+
     for (int i = 0; i < die_num; i++) {
         int roll_num = roll(die_type);
-        if (strcmp(attacker->fighting_style, "great weapon fighting")) {
+        if (is_two_handed && strcmp(attacker->fighting_style, "great weapon fighting") == 0) {
             if (roll_num < 3) {
                 roll_num = 3;
             }
@@ -173,6 +176,14 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         return;
     }
 
+    // stop off-hand shield attacks if the user doesn't have shield master (add later)
+    if (strcmp(w->name, "shield") == 0) {
+        if (verbose_mode) {
+            printf("        %s cannot attack with a shield\n", attacker->name);
+        }
+        return;
+    }
+
     int dist = get_distance(attacker, defender);
 
     // handle opportunity attacks (range is ignored)
@@ -181,15 +192,21 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     }
 
     // check if the attack is ranged
+    bool has_disadvantage = false;
     bool is_ranged = (w->distance_range > 0) && (dist > w->melee_range);
     int effective_range = w->melee_range;
     if (is_ranged) {
         effective_range = w->distance_range;
+        // if the attack still can't reach, try the max distance with disadvantage (generally 4x regular range)
+        if (dist > effective_range) {
+            effective_range = 4 * w->distance_range;
+            has_disadvantage = true;
+        }
     }
 
     if (dist > effective_range) {
         if (verbose_mode) {
-            printf("ACTION: %s cannot make a weapon attack (out of range)\n", attacker->name);
+            printf("        %s cannot make a weapon attack with %s (%d > %d)\n", attacker->name, w->name, dist, effective_range);
         }
         return;
     }
@@ -208,7 +225,6 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     
     // do advantage/disadvantage logic
     bool has_advantage = false;
-    bool has_disadvantage = false;
 
     // if the defender is dodging, the attacker has disadvantage
     if (defender->dodging) {
@@ -224,6 +240,10 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         }
     }
 
+    if (defender->paralyzed) {
+        has_advantage = true;
+    }
+
     // if the attacker is prone, they have disadvantage
     if (attacker->prone) {
         has_disadvantage = true;
@@ -232,6 +252,11 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     // have disadvantage if under compelled duel and attempting to attack someone else
     if (attacker->compelled_to_duel && !list_contains(defender->concentrating_on, "compelled duel")) {
         has_disadvantage = true;
+    }
+
+    // being hidden gives advantage
+    if (attacker->hidden) {
+        has_advantage = true;
     }
 
     if (has_advantage && has_disadvantage) {
@@ -250,8 +275,17 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
         }
     }
 
+    // fix this later. for now, having dueling means you get the bonus
+    int fighting_style_bonus = 0;
+    if (strcmp(attacker->fighting_style, "dueling")) {
+        fighting_style_bonus = 2;
+    }
+
     // calculate the attack
-    int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "weapon_attack");
+    int attack_roll = d20 + attack_ability_mod + attacker->proficiency_bonus + get_buff_bonus(attacker, "weapon_attack") + attacker->bardic_inspiration + fighting_style_bonus;
+    if (attacker->bardic_inspiration > 0) {
+        attacker->bardic_inspiration = 0;
+    }
 
     // count as an attack
     attacker->num_weapon_attacks++;
@@ -266,7 +300,7 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
             if (off_hand) {
                 off_hand_tag = " (off-hand)";
             }
-            printf("ACTION: %s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
+            printf("        %s attacks %s with %s%s: %d vs AC %d - MISS\n", attacker->name, defender->name, w->name, off_hand_tag, attack_roll, defender->ac);
         }
         return;
     }
@@ -274,30 +308,41 @@ void attack_with_weapon(struct CharacterSheet *attacker, struct CharacterSheet *
     // deal damage
     int damage = deal_damage(attacker, defender, w, d20, off_hand, count, combatants, has_advantage, has_disadvantage);
 
-    // if this is a paladin, decide if they want to divine smite
-    if (strcmp(attacker->class, "paladin") == 0 && defender->hp > 0) {
-        divine_smite(attacker, defender);
-    }
-
     if (verbose_mode) {
         const char *off_hand_tag = "";
         if (off_hand) {
             off_hand_tag = " (off-hand)";
         }
-        printf("ACTION: %s hits %s with %s%s for %d damage total (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
+        printf("        %s hits %s with %s%s for %d damage total (rolled %d vs AC %d). %s HP: %d\n", attacker->name, defender->name, w->name, off_hand_tag,
             damage, attack_roll, defender->ac, defender->name, defender->hp);
     }
+
+    // if this is a paladin, decide if they want to divine smite (must be a melee attack)
+    if (strcmp(attacker->class, "paladin") == 0 && defender->hp > 0 && w->distance_range == 0) {
+        divine_smite(attacker, defender);
+    }
+
     attacker->num_weapon_hits++;
 }
 
 void attack(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants) {
     // first check if there is a usable weapon slot
     struct Weapon w;
-    if (!get_weapon_slot(attacker->weapons, 0, &w)) {
-        if (verbose_mode) {
-            printf("%s has no usable weapon\n", attacker->name);
+    int distance_apart = get_distance(attacker, defender);
+    if (distance_apart > DEFAULT_MELEE_RANGE) {
+        if (!get_weapon_slot(attacker->weapons, 2, &w)) {
+            if (verbose_mode) {
+                printf("        %s has no usable ranged weapon\n", attacker->name);
+            }
+            return;
         }
-        return;
+    } else {
+        if (!get_weapon_slot(attacker->weapons, 0, &w)) {
+            if (verbose_mode) {
+                printf("        %s has no usable main-hand melee weapon\n", attacker->name);
+            }
+            return;
+        }
     }
     attack_with_weapon(attacker, defender, &w, false, count, combatants);
 }

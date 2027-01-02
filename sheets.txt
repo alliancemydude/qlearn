@@ -3,7 +3,6 @@ level
 class
 subclass
 fighting style
-hp
 ac
 proficiency_bonus
 movement_speed
@@ -24,18 +23,17 @@ spell, spell, spell
 spell_slots (levels 0-9, 0 = cantrip/unused)
 item, item, item
 
-spattle
+fighter
 11
-bone knight
-none
-none
-104
-22
+fighter
+champion
+great weapon fighting
+18
 4
 40
 2
 1
-wisdom
+none
 13
 17
 14
@@ -45,17 +43,16 @@ wisdom
 spell
 none
 none
-rapier (+1), spine, hand crossbow
-chromatic orb, thunderous smite, compelled duel
-0, 4, 2, 1, 0, 0, 0, 0, 0, 0
-potion of superior healing
+longsword, none, hand crossbow
+none
+0
+none
 
-leowarrin
+rogue
 11
 rogue
-inquisitive
+assassin
 none
-70
 15
 4
 60
@@ -71,17 +68,41 @@ none
 spell
 none
 none
-shortsword, dagger
+shortsword, dagger, throwing dagger
 none
 0
-potion of superior healing, potion of superior healing
+none
 
-erie
+bard
+11
+bard
+swords
+none
+15
+4
+30
+2
+0
+charisma
+9
+14
+16
+12
+10
+18
+spell
+none
+none
+rapier, none, hand crossbow
+healing word, hold person, mass healing word, raulothim's psychic lance
+0, 4, 3, 3, 3, 2, 1, 0, 0, 0
+none
+
+warlock
 11
 warlock
 great old one
 none
-91
 15
 4
 30
@@ -97,17 +118,16 @@ charisma
 spell
 none
 none
-shortsword
+shortsword, none, none
 eldritch blast, poison spray, circle of death, mind spike (5), blight (5), ray of enfeeblement
 0, 0, 0, 0, 0, 3, 1, 0, 0, 0
 none
 
-edward
+paladin
 11
 paladin
 ancients
-great weapon fighting
-103
+dueling
 18
 4
 30
@@ -123,43 +143,41 @@ wisdom
 spell
 none
 none
-longsword
-moonbeam bolt, bless, divine favor, shield of faith, magic weapon, guiding bolt, lay on hands
+mace, shield, hand crossbow
+bless, divine favor, shield of faith, magic weapon, guiding bolt, lay on hands
 0, 4, 3, 3, 0, 0, 0, 0, 0, 0
 none
 
-izalius
+barbarian
 11
-rogue
-demon hunter
+barbarian
+berserker
 none
-80
-17
+15
 4
-30
-1
+40
+2
 0
 none
+18
+15
+16
 8
-20
-14
-10
-14
 12
-spell
+10
 none
-force
-shortsword, shortsword
+none
+bludgeoning, piercing, slashing
+battleaxe, none, hand crossbow
 none
 0
 none
 
-yu-hoo
+sorcerer
 11
 sorcerer
 pyromancy
 none
-90
 15
 4
 30
@@ -175,18 +193,42 @@ charisma
 none
 none
 none
-quarterstaff
-fire bolt, acid splash, chromatic orb, scorching ray, fireball, vitriolic sphere, cone of cold
-0, 4, 3, 3, 3, 2, 1, 0, 0, 0
+quarterstaff, none, none
+fire bolt, acid splash, chromatic orb, scorching ray, fireball, vitriolic sphere, cone of cold, circle of death
+0, 3, 3, 3, 3, 2, 1, 0, 0, 0
 none
 
-rommul
+wizard
+11
+wizard
+evocation
+none
+15
+4
+30
+1
+0
+intelligence
+9
+14
+16
+18
+12
+10
+spell
+none
+none
+quarterstaff, none, none
+acid splash, fire bolt, poison spray, chromatic orb, scorching ray, fireball, vitriolic sphere, cone of cold, circle of death
+0, 3, 3, 3, 3, 2, 1, 0, 0, 0
+none
+
+cleric
 11
 cleric
-none
 life
-91
-20
+none
+18
 4
 30
 1
@@ -201,42 +243,16 @@ wisdom
 none
 none
 none
-mace
+mace, shield, none
 sacred flame, bless, guiding bolt, healing word, inflict wounds (2), mass healing word, cure wounds (4), flame strike
 0, 4, 3, 3, 3, 2, 1, 0, 0, 0
-none
-
-ascco
-11
-fighter
-champion
-great weapon fighting
-114
-19
-4
-30
-2
-0
-none
-18
-14
-18
-10
-13
-8
-none
-none
-none
-longsword
-none
-0
 none
 
 bezual
 20
 none
 none
-500
+none
 20
 6
 45
@@ -252,7 +268,7 @@ none
 none
 poison, acid, fire
 cold, piercing
-scythe
+scythe, none, none
 none
 0
 none

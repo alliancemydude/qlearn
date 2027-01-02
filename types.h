@@ -21,7 +21,7 @@
 #define EPSILON 0.1
 #define ALPHA 0.1
 #define GAMMA 0.95
-#define QLEARNER_MAGIC 0xC0FFEE05
+#define QLEARNER_MAGIC 0xC0FFEE06
 
 // spells
 #define NUM_SPELL_SLOTS 10
@@ -47,14 +47,14 @@
 
 // bonus states & actions
 #define NUM_BONUS_ACTION_STATES (3 * 3 * 4 * 2 * 2 * 2 * 2) // my hp (3) * their hp (3) * distance (4) * disengaging (2) * enemy_prone (2) * can_cast_spells (2)  * buffed (2)
-#define NUM_BONUS_ACTIONS 6 // spell, off-hand, potion, (disengage, dash (insightful fighting))
+#define NUM_BONUS_ACTIONS 6 // spell, off-hand, potion, (disengage, dash, hide)
 
 // move states & actions
-#define NUM_MOVE_STATES (3 * 3 * 4 * 2)  // my hp (3) * their hp (3) * distance (4) * enemy_prone (2)
+#define NUM_MOVE_STATES (3 * 3 * 4 * 2 * 2)  // my hp (3) * their hp (3) * distance (4) * enemy_prone (2) * disengaging (2)
 #define NUM_MOVE_ACTIONS 4 // move towards, move away, move to lowest hp ally, stay put
 
 // attack spell states and actions
-#define NUM_ATTACK_SPELL_STATES (3 * 3 * 4 * 5 * 2) // my hp (3) * their hp (3) * distance (4) * slots (5) * buffed (2)
+#define NUM_ATTACK_SPELL_STATES (3 * 3 * 4 * 5 * 2 * 4) // my hp (3) * their hp (3) * distance (4) * slots (5) * buffed (2) * ally distance (4)
 #define NUM_ATTACK_SPELL_ACTIONS MAX_SPELLS
 
 // healing spell states and actions
@@ -111,6 +111,7 @@ struct CharacterSheet {
     bool vitriolic_sphere_saved;
     bool enfeebled;
     bool compelled_to_duel;
+    bool held;
 
     // stat tracking
     int num_weapon_attacks;
@@ -145,6 +146,7 @@ struct CharacterSheet {
     bool ally_nearby;
     bool sneak_attacked_this_turn;
     bool insightful;
+    bool hidden;
 
     // paladin stuff
     int lay_on_hands;
@@ -152,6 +154,13 @@ struct CharacterSheet {
     // fighter stuff
     bool has_second_wind;
     int has_indomitable;
+
+    // barbarian stuff
+    bool enraged;
+
+    // bard stuff
+    int bardic_inspiration;
+    int bardic_inspiration_casts;
 
     char immunities[MAX_LIST_LEN];
     char resistances[MAX_LIST_LEN];

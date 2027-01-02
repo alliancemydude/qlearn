@@ -95,7 +95,7 @@ int encode_action_order_state(const struct CharacterSheet *me, const struct Char
 int encode_attack_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
 int encode_bonus_action_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
 int encode_move_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
-int encode_attack_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *them);
+int encode_attack_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *them, struct CharacterSheet **combatants, int combatant_count);
 int encode_heal_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *ally);
 int encode_buff_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *ally, struct CharacterSheet **combatants, int combatant_count);
 
@@ -106,5 +106,6 @@ int learner_turn(struct QLearner *l, struct CharacterSheet *actor, struct Charac
 int hp_bucket(const struct CharacterSheet *character);
 int dist_bucket(const struct CharacterSheet *a, const struct CharacterSheet *b);
 int spell_slot_bucket(const struct CharacterSheet *sheet);
+int nearest_ally_dist_bucket(const struct CharacterSheet *me, const struct CharacterSheet *target, struct CharacterSheet **combatants, int combatant_count);
 
 #endif

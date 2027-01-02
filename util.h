@@ -22,6 +22,7 @@ int read_string_field(FILE *file, char *out, size_t out_size);
 bool list_contains(const char *list, const char *item);
 void first_weapon(const char *list, char *out, size_t out_size);
 void second_weapon(const char *list, char *out, size_t out_size);
+void third_weapon(const char *list, char *out, size_t out_size);
 void end_of_turn(struct CharacterSheet *attacker, struct CharacterSheet *defender, int count, struct CharacterSheet **combatants);
 
 int sign(int n);

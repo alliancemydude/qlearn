@@ -53,7 +53,7 @@ int sneak_attack(struct CharacterSheet *attacker, struct CharacterSheet *defende
         }
         attacker->sneak_attacked_this_turn = true;
         if (verbose_mode) {
-            printf("     %s's attack hit %s for %d piercing damage\n", attacker->name, defender->name, damage);
+            printf("     %s's sneak attack hit %s for %d piercing damage\n", attacker->name, defender->name, damage);
         }
     }
     return damage;

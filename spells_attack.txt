@@ -17,6 +17,25 @@ shape=none
 concentration=0
 reaction_trigger=0
 
+# sacred flame: dex saving throw, radiant
+name=sacred flame
+type=1
+level=0
+casting_time=1
+range=60
+num_attacks=1
+damage_die_num=1
+damage_die_type=8
+damage_type=radiant
+requires_attack_roll=0
+save_ability=dexterity
+half_on_save=0
+spell_duration=0
+damage_radius=0
+shape=none
+concentration=0
+reaction_trigger=0
+
 # Acid splash: dex save, acid
 name=acid splash
 type=1
@@ -65,25 +84,6 @@ num_attacks=1
 damage_die_num=1
 damage_die_type=10
 damage_type=force
-requires_attack_roll=1
-save_ability=none
-half_on_save=0
-spell_duration=0
-damage_radius=0
-shape=none
-concentration=0
-reaction_trigger=0
-
-# Moonbeam bolt: radiant cantrip
-name=moonbeam bolt
-type=1
-level=0
-casting_time=1
-range=60
-num_attacks=1
-damage_die_num=1
-damage_die_type=8
-damage_type=radiant
 requires_attack_roll=1
 save_ability=none
 half_on_save=0
@@ -207,6 +207,25 @@ shape=none
 concentration=0
 reaction_trigger=0
 
+# hold person: wisdom saving throw or be paralyzed
+name=hold person
+type=1
+level=2
+casting_time=1
+range=60
+num_attacks=0
+damage_die_num=0
+damage_die_type=0
+damage_type=none
+requires_attack_roll=0
+save_ability=wisdom
+half_on_save=0
+spell_duration=6
+damage_radius=0
+shape=none
+concentration=1
+reaction_trigger=0
+
 # Fireball: 8d6 fire, dex save half, 20 ft radius circle
 name=fireball
 type=1
@@ -242,6 +261,25 @@ half_on_save=1
 spell_duration=0
 damage_radius=20
 shape=circle
+concentration=0
+reaction_trigger=0
+
+# raulothim's psychic lance. 7d6 psychic damage, no incapacitation logic yet
+name=raulothim's psychic lance
+type=1
+level=4
+casting_time=1
+range=120
+num_attacks=1
+damage_die_num=7
+damage_die_type=6
+damage_type=psychic
+requires_attack_roll=0
+save_ability=intelligence
+half_on_save=1
+spell_duration=0
+damage_radius=0
+shape=none
 concentration=0
 reaction_trigger=0
 

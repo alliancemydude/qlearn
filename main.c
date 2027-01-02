@@ -12,18 +12,22 @@
 #include "qlearn.h"
 #include "turn.h"
 
+// settings for frozen learners (it's a lot to explain)
 #define OPPONENT_POOL_SIZE 3
 static struct QLearner pool[2][OPPONENT_POOL_SIZE][MAX_COMBATANTS];
 static int pool_count[2] = {0, 0};
 
-bool verbose_mode = false;
-bool print_q_table = false;
-bool print_stat_growth = true;
+// main settings
+bool verbose_mode = false; // see every individual action
+bool print_q_table = false; // print all q-tables
+bool print_stat_growth = true; // show stat growth between phases
 bool q_learning = true; // whether you want q-learning to happen
-bool print_q_table_diagnostics = false;
+bool print_q_table_diagnostics = false; // show missed states in a table. combine with verbose mode for hyper-specifics
 
 static int check_team_wipeout(struct CharacterSheet **combatants, int combatant_count) {
-    bool team0_alive = false, team1_alive = false;
+    // loop through every team, checking if everyone is dead or not
+    bool team0_alive = false;
+    bool team1_alive = false;
     for (int i = 0; i < combatant_count; i++) {
         if (combatants[i]->hp > 0) {
             if (combatants[i]->team == 0) {
@@ -42,11 +46,12 @@ static int check_team_wipeout(struct CharacterSheet **combatants, int combatant_
         return 0;
     }
 
-    // return -1 for no wins
+    // otherwise return -1 for no wins
     return -1;
 }
 
 static void tick_concentration(struct CharacterSheet *sheet) {
+    // reduce a concentration turn every round
     if (sheet->concentration_turns_remaining > 0) {
         sheet->concentration_turns_remaining--;
         if (sheet->concentration_turns_remaining == 0) {
@@ -56,6 +61,7 @@ static void tick_concentration(struct CharacterSheet *sheet) {
 }
 
 static void tick_buffs(struct CharacterSheet *sheet) {
+    // reduce buff turns for all active buffs
     int write = 0;
     for (int i = 0; i < sheet->buff_count; i++) {
         if (sheet->active_buff_turns[i] > 1) {
@@ -71,11 +77,14 @@ static void tick_buffs(struct CharacterSheet *sheet) {
 }
 
 static void snapshot_team_pool(struct CharacterSheet templates[], int combatant_count, int team) {
+    // preserve team pools for stat counting later
     if (pool_count[team] >= OPPONENT_POOL_SIZE) {
         // shift down
         for (int slot = 0; slot < OPPONENT_POOL_SIZE - 1; slot++) {
             for (int i = 0; i < combatant_count; i++) {
-                if (templates[i].team != team) continue;
+                if (templates[i].team != team) {
+                    continue;
+                }
                 pool[team][slot][i] = pool[team][slot + 1][i];
             }
         }
@@ -83,7 +92,10 @@ static void snapshot_team_pool(struct CharacterSheet templates[], int combatant_
     }
     int slot = pool_count[team];
     for (int i = 0; i < combatant_count; i++) {
-        if (templates[i].team != team) continue;
+        if (templates[i].team != team) {
+            continue;
+        }
+        // this is the important part
         pool[team][slot][i] = *(templates[i].learner);
     }
     pool_count[team]++;
@@ -98,16 +110,15 @@ static void snapshot_stats(struct CharacterSheet templates[], int combatant_coun
 
 static void take_turn(struct CharacterSheet *actor, struct CharacterSheet *target, struct CharacterSheet *lowest_ally, int learning_team, 
     struct CharacterSheet **combatants, int combatant_count) {
-    // at the start, the target is the nearest enemy
 
-    // No learner, random
+    // if there is no learner, choose random actions
     if (!q_learning || actor->learner == NULL) {
         act(choose_random_action(), actor, target, lowest_ally, NULL, combatants, combatant_count);
         return;
     }
-
     struct QLearner *learner = actor->learner;
 
+    // determine 
     if (learning_team == -1) {
         // evaluate, both teams frozen
         learner->frozen = true;
@@ -226,12 +237,7 @@ static int play_one_game(struct CharacterSheet templates[], int combatant_count,
 
     // roll initiative
     for (int i = 0; i < combatant_count; i++) {
-        // add proficiency for alert feat. for now, only erie and leowarrin have it
-        int proficiency_bonus = 0;
-        if (strcmp(combatants[i]->name, "erie") == 0 || strcmp(combatants[i]->name, "leowarrin") == 0) {
-            proficiency_bonus = combatants[i]->proficiency_bonus;
-        }
-        combatants[i]->initiative = roll(20) + ability_modifier(combatants[i]->dexterity) + proficiency_bonus;
+        combatants[i]->initiative = roll(20) + ability_modifier(combatants[i]->dexterity);
     }
 
     // turn order
@@ -625,6 +631,8 @@ static void print_move_table(const char *name, const struct QLearner *learner) {
     printf("                                        toward away ally none\n");
     for (int s = 0; s < NUM_MOVE_STATES; s++) {
         int tmp = s;
+        int disengaging = tmp % 2;
+        tmp /= 2;
         int prone = tmp % 2;
         tmp /= 2;
         int dist = tmp % 4;
@@ -633,7 +641,7 @@ static void print_move_table(const char *name, const struct QLearner *learner) {
         tmp /= 3;
         int my_hp = tmp;
 
-        printf("state %2d (me=%d them=%d dist=%d prone=%d):", s, my_hp, their_hp, dist, prone);
+        printf("state %2d (me=%d them=%d dist=%d prone=%d disengaging=%d):", s, my_hp, their_hp, dist, prone, disengaging);
         for (int a = 0; a < NUM_MOVE_ACTIONS; a++) {
             printf(" %5.2f", learner->move_q[s][a]);
         }
@@ -677,8 +685,8 @@ int main(void) {
     srand(time(NULL));
 
     // make teams and count variables
-    char *team_0[] = {"spattle", "leowarrin", "yu-hoo", "rommul"};
-    char *team_1[] = {"edward", "izalius", "erie", "ascco"};
+    char *team_0[] = {"fighter", "barbarian", "sorcerer", "warlock"};
+    char *team_1[] = {"paladin", "rogue", "wizard", "cleric"};
     int team_0_count = sizeof(team_0) / sizeof(team_0[0]);
     int team_1_count = sizeof(team_1) / sizeof(team_1[0]);
 
@@ -719,14 +727,8 @@ int main(void) {
         }
     }
 
-    // if verbose, turn off q-learning and stat growth
-    if (verbose_mode) {
-        q_learning = false;
-        print_stat_growth = false;
-    }
-
     // q-learning parameters (dude this is important)
-    int num_learning_stages = 6;
+    int num_learning_stages = 12;
     int train_phase_length = 10000;
     int eval_phase_length = 1000;
     int before_after_game_amount = 1000;
@@ -793,7 +795,7 @@ int main(void) {
 
     // play the before matches to show team growth
     printf("\n");
-    if (q_learning) {
+    if (q_learning && !verbose_mode) {
         run_show_matches(templates, combatant_count, before_after_game_amount, false);
 
         if (print_stat_growth) {
@@ -804,12 +806,16 @@ int main(void) {
     printf("\n");
 
     if (verbose_mode) {
+        print_stat_growth = false;
         total_games = 1;
+        learning_team = -1;
     }
 
     // the training loop
     for (int game_index = 0; game_index < total_games; game_index++) {
-        advance_phase(game_index, train_phase_length, num_learning_stages, templates, combatant_count, &learning_team, &recent_wins, &recent_games);
+        if (!verbose_mode) {
+            advance_phase(game_index, train_phase_length, num_learning_stages, templates, combatant_count, &learning_team, &recent_wins, &recent_games);
+        }
 
         int winner = play_one_game(templates, combatant_count, learning_team, true, true);
 
@@ -831,7 +837,7 @@ int main(void) {
         printf("\n");
     }
 
-    if (q_learning) {
+    if (q_learning && !verbose_mode) {
         // show stats from before & training
         struct CharacterSheet pre_after[MAX_COMBATANTS];
         snapshot_stats(templates, combatant_count, pre_after);

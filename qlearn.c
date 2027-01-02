@@ -148,6 +148,41 @@ int enemies_remaining_bucket(const struct CharacterSheet *me, struct CharacterSh
     return 0;
 }
 
+int nearest_ally_dist_bucket(const struct CharacterSheet *me, const struct CharacterSheet *target, struct CharacterSheet **combatants, int combatant_count) {
+    int best = 1000000;
+    for (int i = 0; i < combatant_count; i++) {
+        if (combatants[i] == NULL) {
+            continue;
+        }
+        if (combatants[i] == me) {
+            continue;
+        }
+        if (combatants[i]->team != me->team) {
+            continue;
+        }
+        if (combatants[i]->hp < 1) {
+            continue;
+        }
+        int d = get_distance(combatants[i], target);
+        if (d < best) {
+            best = d;
+        }
+    }
+    if (best == 1000000) {
+        return 3; // no living ally
+    }
+    if (best <= 5) {
+        return 0;
+    }
+    if (best <= 20) {
+        return 1;
+    }
+    if (best <= 60) {
+        return 2;
+    }
+    return 3;
+}
+
 
 
 int pick_target_action(struct QLearner *l, int state) {
@@ -762,14 +797,21 @@ int encode_move_state(const struct CharacterSheet *me, const struct CharacterShe
     } else {
         enemy_prone = 0;
     }
+    int disengaging = 0;
+    if (me->disengaging) {
+        disengaging = 1;
+    } else {
+        disengaging = 0;
+    }
     int state = my_hp;
     state = state * 3 + their_hp;
     state = state * 4 + dist;
     state = state * 2 + enemy_prone;
+    state = state * 2 + disengaging;
     return state;
 }
 
-int encode_attack_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *them) {
+int encode_attack_spell_state(const struct CharacterSheet *me, const struct CharacterSheet *them, struct CharacterSheet **combatants, int combatant_count) {
     int my_hp = hp_bucket(me);
     int their_hp = hp_bucket(them);
     int dist = dist_bucket(me, them);
@@ -778,12 +820,14 @@ int encode_attack_spell_state(const struct CharacterSheet *me, const struct Char
     if (me->buff_count > 0) {
         buffed = 1;
     }
+    int ally_dist = nearest_ally_dist_bucket(me, them, combatants, combatant_count);
     
     int state = my_hp;
     state = state * 3 + their_hp;
     state = state * 4 + dist;
     state = state * 5 + slots;
     state = state * 2 + buffed;
+    state = state * 4 + ally_dist;
     return state;
 }
 

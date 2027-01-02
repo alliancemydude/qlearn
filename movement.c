@@ -68,6 +68,9 @@ void move_toward(struct CharacterSheet *actor, struct CharacterSheet *defender, 
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
+            if (verbose_mode) {
+                printf("REACTION:\n");
+            }
             attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
@@ -76,7 +79,7 @@ void move_toward(struct CharacterSheet *actor, struct CharacterSheet *defender, 
     }
 
     if (verbose_mode) {
-        printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
+        printf("        %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
     }
 
     clamp_position(actor);
@@ -156,6 +159,9 @@ void move_away(struct CharacterSheet *actor, struct CharacterSheet *defender, st
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
+            if (verbose_mode) {
+                printf("REACTION: ");
+            }
             attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
@@ -164,7 +170,7 @@ void move_away(struct CharacterSheet *actor, struct CharacterSheet *defender, st
     }
 
     if (verbose_mode) {
-        printf("MOVEMENT: %s moves away from %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
+        printf("        %s moves away from %s, from [%d,%d] to [%d,%d]\n", actor->name, defender->name, starting_x, starting_y, ending_x, ending_y);
     }
 
     clamp_position(actor);
@@ -177,7 +183,7 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
 
     if (lowest_hp_ally == NULL) {
         if (verbose_mode) {
-            printf("MOVEMENT: %s has no ally to move toward\n", actor->name);
+            printf("%s has no ally to move toward\n", actor->name);
         }
         return;
     }
@@ -229,6 +235,9 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
         if (get_distance(actor, enemy) > DEFAULT_MELEE_RANGE) {
             actor->x = starting_x;
             actor->y = starting_y;
+            if (verbose_mode) {
+                printf("REACTION: ");
+            }
             attack(enemy, actor, count, combatants);
             actor->x = ending_x;
             actor->y = ending_y;
@@ -237,15 +246,18 @@ void move_to_ally(struct CharacterSheet **combatants, int count, struct Characte
     }
 
     if (verbose_mode) {
-        printf("MOVEMENT: %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, lowest_hp_ally->name, starting_x, starting_y, ending_x, ending_y);
+        printf("        %s moves toward %s, from [%d,%d] to [%d,%d]\n", actor->name, lowest_hp_ally->name, starting_x, starting_y, ending_x, ending_y);
     } else if (verbose_mode && lowest_hp_ally == actor) {
-        printf("MOVEMENT: %s does not move at [%d,%d]\n", actor->name, ending_x, ending_y);
+        printf("        %s does not move at [%d,%d]\n", actor->name, ending_x, ending_y);
     }
 
     clamp_position(actor);
 }
 
 void stay_put(struct CharacterSheet *actor) {
+    if (verbose_mode) {
+        printf("        %s does not move at [%d,%d]\n", actor->name, actor->x, actor->y);
+    }
     actor->x = actor->x;
     actor->y = actor->y;
 }
@@ -273,9 +285,9 @@ void move(struct CharacterSheet *actor, struct CharacterSheet *defender, struct 
     valid[num_valid++] = 0; // toward, always available
     valid[num_valid++] = 1; // away, always available
     if (has_other_ally) {
-        valid[num_valid++] = 2;  // ally, only if there's another ally
+        valid[num_valid++] = 2; // ally, only if there's another ally
     }
-    valid[num_valid++] = 3;   // stay, always available
+    valid[num_valid++] = 3; // stay, always available
 
     if (learner != NULL) {
         int move_state = encode_move_state(actor, defender);

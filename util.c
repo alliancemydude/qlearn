@@ -215,6 +215,19 @@ void end_of_turn(struct CharacterSheet *attacker, struct CharacterSheet *defende
             }
         }
     }
+    if (attacker->held == true) {
+        for (int i = 0; i < count; i++) {
+            if (combatants[i]->concentrating && strcmp(combatants[i]->concentrating_on, "hold person") == 0) {
+                int roll_num = roll(20) + ability_modifier(attacker->constitution);
+                int spell_mod = spellcasting_modifier(combatants[i]);
+                int save_dc = 8 + spell_mod + combatants[i]->proficiency_bonus + get_buff_bonus(combatants[i], "spell_dc");
+                if (roll_num >= save_dc) {
+                    attacker->held = false;
+                }
+                break;
+            }
+        }
+    }
 }
 
 
@@ -234,6 +247,42 @@ void first_weapon(const char *list, char *out, size_t out_size) {
 
 void second_weapon(const char *list, char *out, size_t out_size) {
     // Skip the first item
+    while (*list && *list != ',') {
+        list++;
+    }
+    if (*list == ',') {
+        list++;
+    }
+
+    while (*list == ' ' || *list == '\t') {
+        list++;
+    }
+
+    size_t i = 0;
+    while (i < out_size - 1 && list[i] != '\0' && list[i] != ',') {
+        out[i] = list[i];
+        i++;
+    }
+    while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) {
+        i--;
+    }
+
+    out[i] = '\0';
+}
+
+void third_weapon(const char *list, char *out, size_t out_size) {
+    // Skip the first TWO items
+    while (*list && *list != ',') {
+        list++;
+    }
+    if (*list == ',') {
+        list++;
+    }
+
+    while (*list == ' ' || *list == '\t') {
+        list++;
+    }
+
     while (*list && *list != ',') {
         list++;
     }
@@ -691,6 +740,8 @@ void q_table_diagnostics_move(const char *name, const struct QLearner *learner) 
     if (verbose_mode) {
         for (int s = 0; s < NUM_MOVE_STATES; s++) {
             int tmp = s;
+            int disengaging = tmp % 2;
+            tmp /= 2;
             int prone = tmp % 2; 
             tmp /= 2;
             int dist = tmp % 4; 
@@ -705,7 +756,7 @@ void q_table_diagnostics_move(const char *name, const struct QLearner *learner) 
                 }
             }
             if (any_zero) {
-                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d):\n", my_hp, their_hp, dist, prone);
+                printf("Unvisited state at (me=%d them=%d dist=%d prone=%d disengaging=%d):\n", my_hp, their_hp, dist, prone, disengaging);
             }
         }
     }
@@ -732,6 +783,8 @@ void q_table_diagnostics_action_attack_spell(const char *name, const struct QLea
     if (verbose_mode) {
         for (int s = 0; s < NUM_ATTACK_SPELL_STATES; s++) {
             int tmp = s;
+            int ally_dist = tmp % 4;
+            tmp /= 4;
             int buffed = tmp % 2;
             tmp /= 2;
             int slots = tmp % 5;
@@ -748,7 +801,7 @@ void q_table_diagnostics_action_attack_spell(const char *name, const struct QLea
                 }
             }
             if (any_zero) {
-                printf("Unvisited state at (me=%d them=%d dist=%d slots=%d buffed=%d):\n", my_hp, their_hp, dist, slots, buffed);
+                printf("Unvisited state at (me=%d them=%d dist=%d slots=%d buffed=%d ally_dist=%d):\n", my_hp, their_hp, dist, slots, buffed, ally_dist);
             }
         }
     }
